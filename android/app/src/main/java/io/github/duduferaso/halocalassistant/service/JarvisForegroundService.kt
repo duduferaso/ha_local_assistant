@@ -189,6 +189,9 @@ class JarvisForegroundService : Service() {
     private val alarmHold = io.github.duduferaso.halocalassistant.commands.AlarmHold()
     /** A ativação atual parou um alarme tocando (silêncio depois dela não é "ativou sozinho"). */
     @Volatile private var stoppedAlarm = false
+    /** A resposta desta sessão foi "boa noite": hibernar depois de falar. */
+    @Volatile private var hibernateAfter = false
+    @Volatile private var hibernateUntil = 0L
 
     // ---------------------------------------------------------------- voz única
     /** Gera a voz do Home Assistant (Piper) em segundo plano, sem atrapalhar as conversas. */
@@ -236,6 +239,12 @@ class JarvisForegroundService : Service() {
     private val timerLoop = object : Runnable {
         override fun run() {
             val now = System.currentTimeMillis()
+            // hibernação com horário de acordar: volta a ouvir sozinho
+            val wakeAt = prefs.hibernateWakeAt
+            if (mode == Mode.SLEEPING && prefs.hibernating && wakeAt in 1..now && !prefs.pausedForOther) {
+                JLog.i("Hora de acordar da hibernação")
+                setSleeping(false)
+            }
             for (i in Timers.due(now)) {
                 JLog.i("Timer acabou: " + Timers.name(i))
                 if (prefs.pausedForOther) HomeModel.setAnnouncement(Timers.finishedPhrase(i)) // em pausa total: só na tela
@@ -393,7 +402,9 @@ class JarvisForegroundService : Service() {
     }
 
     private fun sleepMessage() =
-        if (prefs.pausedForOther) "Em pausa: o Jarvis Home está usando o microfone. Toque e segure no rosto para voltar."
+        if (prefs.hibernating) io.github.duduferaso.halocalassistant.commands.Hibernate.status(
+            prefs.hibernateWakeAt.takeIf { it > 0 }?.let { java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), java.time.ZoneId.systemDefault()) })
+        else if (prefs.pausedForOther) "Em pausa: o Jarvis Home está usando o microfone. Toque e segure no rosto para voltar."
         else "Toque e segure no rosto para acordar"
 
     /**
@@ -410,6 +421,14 @@ class JarvisForegroundService : Service() {
         } else setSleeping(false)
     }
 
+    /** "Boa noite": microfone desligado (repouso) e tela no mínimo até [until] (0 = só com toque). */
+    private fun hibernate(until: Long) {
+        prefs.hibernating = true
+        prefs.hibernateWakeAt = until
+        JLog.i("Hibernando" + if (until > 0) " até " + java.time.Instant.ofEpochMilli(until) else " até um toque")
+        setSleeping(true)
+    }
+
     private fun setSleeping(sleep: Boolean) {
         if (sleep) {
             prefs.assistantEnabled = false
@@ -421,6 +440,11 @@ class JarvisForegroundService : Service() {
             StateBus.setState(AssistantState.SLEEPING, sleepMessage())
             JLog.i("Assistente em repouso (microfone desligado)")
         } else {
+            if (prefs.hibernating) {
+                prefs.hibernating = false
+                prefs.hibernateWakeAt = 0L
+                JLog.i("Fim da hibernação")
+            }
             if (prefs.pausedForOther) {
                 prefs.pausedForOther = false
                 askOtherToPause(this)
@@ -724,6 +748,7 @@ class JarvisForegroundService : Service() {
                         text = ev.optString("text")
                         responseType = ev.optString("response_type")
                         confirms = ev.optBoolean("confirms", false)
+                        if (ev.optBoolean("hibernate", false)) { hibernateAfter = true; hibernateUntil = ev.optLong("hibernate_until", 0L) }
                         continueConversation = ev.optBoolean("continue_conversation", false)
                     }
                     "audio" -> audioUrl = ev.optString("url")
@@ -843,6 +868,7 @@ class JarvisForegroundService : Service() {
 
     private fun afterResponse(outcome: AssistantState?, cont: Boolean) {
         if (mode == Mode.SLEEPING) return
+        if (hibernateAfter) { hibernateAfter = false; hibernate(hibernateUntil); return }
         cooldownUntil = System.currentTimeMillis() + 900
         resetWake = true
         if (cont) {

@@ -428,7 +428,8 @@ class MainActivity : Activity(), StateBus.Listener, HomeModel.Listener {
 
     private fun refreshNight() {
         val night = io.github.duduferaso.halocalassistant.commands.ScreenRules.dim(Night.isNight(prefs), System.currentTimeMillis(), awakeUntil,
-            quietState(), io.github.duduferaso.halocalassistant.commands.Workout.active, Timers.isRinging())
+            quietState(), io.github.duduferaso.halocalassistant.commands.Workout.active, Timers.isRinging(),
+            hibernating = prefs.hibernating && StateBus.state == AssistantState.SLEEPING)
         if (night != nightDim) {
             nightDim = night
             JLog.i(if (night) "Modo noite: tela no mínimo" else "Tela acesa")
@@ -477,6 +478,8 @@ class MainActivity : Activity(), StateBus.Listener, HomeModel.Listener {
         if (st != lastState) {
             lastState = st
             if (!quietState()) wake(60_000)
+            // "boa noite": tela no mínimo na hora (não espera o minuto de tela acesa da conversa)
+            if (st == AssistantState.SLEEPING && prefs.hibernating) { awakeUntil = 0L; refreshNight() }
         }
         stateLabel.text = st.label.uppercase(pt)
         stateLabel.setTextColor(if (st == AssistantState.ERROR) amber else cyan)

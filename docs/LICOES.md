@@ -28,6 +28,7 @@ O Home Control nasceu do Jarvis Home, que passou por mais de 50 versões numa ca
 |---|---|---|
 | **"JARVIS HOME" continuou no título** da 2.0.0-alfa.1 | A troca de nome procurou "Jarvis" diferenciando maiúsculas | `tools/checar_textos.sh` (sem diferenciar maiúsculas) roda nos testes e no CI |
 | Teste da previsão **falhava perto da meia-noite** no CI | O HA falso usava a data do servidor (UTC) | O mock usa o fuso da casa |
+| Arquivo novo em `commands/` **não compilava nos testes de integração** | `test_casa.sh` e `test_direto.sh` tinham uma lista fixa de arquivos | Os scripts compilam `commands/*.kt` inteiro |
 | **Afirmei que o repouso segurava o microfone** e não segurava | Conclusão tirada sem ler o código | Regra: antes de afirmar como algo funciona, conferir no código ou num teste e citar onde |
 | Publicação **sem conferir** se o celular enxerga a versão | — | Depois de publicar, conferir `versao.json` ou o Release pela API, como o app faz |
 | **Dados da casa** num repositório público (planta, exemplos de voz) | O repositório antigo nasceu privado na prática e virou público | `tools/checar_privacidade.sh` no CI e no gancho de push; `.privacidade-local` para nomes da família |

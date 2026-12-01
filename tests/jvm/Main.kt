@@ -205,5 +205,25 @@ fun main() {
     stt(base, "Jarvis, coloca pão na lista de compras.")
     val r4 = session(b, 2).first { it.optString("type") == "response" }
     ok(r4.optString("response_type") == "action_done" && !r4.optBoolean("confirms"), "lista mudou (action_done), mas não serve para aprender a chamada")
+    println("8) \"Hey Tony, boa noite\" hiberna")
+    stt(base, "Jarvis, boa noite.")
+    val h1 = session(b, 2)
+    val hr = h1.first { it.optString("type") == "response" }
+    ok(hr.optBoolean("hibernate") && hr.optString("text").startsWith("Boa noite!"), "boa noite → hibernar: ${hr.optString("text")}")
+    ok(h1.any { it.optString("type") == "transcription" && it.optString("local") == "hibernar" }, "resolvido no app (não vai para o agente do HA)")
+    ok(hr.optLong("hibernate_until") > System.currentTimeMillis(), "com horário de acordar (padrão 6h) no futuro")
+    ok(h1.any { it.optString("type") == "audio" }, "fala com a voz do Home Assistant antes de hibernar")
+    stt(base, "Jarvis, boa noite, liga a luz da sala.")
+    val h2 = session(b, 3).first { it.optString("type") == "response" }
+    ok(!h2.optBoolean("hibernate"), "\"boa noite, liga a luz da sala\" não hiberna (é comando): ${h2.optString("text")}")
+    val semHib = HaDirectBackend(base, "HA_FAKE", "", wakeNames = wake,
+        hibernate = io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste(ligado = false))
+    stt(base, "Jarvis, boa noite.")
+    ok(session(semHib, 2).none { it.optBoolean("hibernate") }, "com a opção desligada, boa noite vai para o HA")
+    val soToque = HaDirectBackend(base, "HA_FAKE", "", wakeNames = wake,
+        hibernate = io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste(acordarSozinho = false))
+    stt(base, "Jarvis, boa noite.")
+    val h3 = session(soToque, 2).first { it.optString("type") == "response" }
+    ok(h3.optBoolean("hibernate") && h3.optLong("hibernate_until") == 0L && h3.optString("text").contains("toque"), "sem acordar sozinho: só com toque")
     println("TODOS OS TESTES PASSARAM")
 }

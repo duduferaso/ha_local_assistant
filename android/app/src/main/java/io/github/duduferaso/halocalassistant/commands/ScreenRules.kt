@@ -11,8 +11,10 @@ object ScreenRules {
     /** Ao terminar um treino, a tela fica acesa mais um pouco antes do modo noite. */
     const val AFTER_WORKOUT_MS = 60_000L
 
-    fun dim(isNight: Boolean, now: Long, awakeUntil: Long, quiet: Boolean, workoutActive: Boolean, ringing: Boolean): Boolean =
-        isNight && now > awakeUntil && quiet && !workoutActive && !ringing
+    /** Hibernando ("boa noite"): tela no mínimo a qualquer hora, mas um toque ainda acende por um tempo. */
+    fun dim(isNight: Boolean, now: Long, awakeUntil: Long, quiet: Boolean, workoutActive: Boolean, ringing: Boolean,
+            hibernating: Boolean = false): Boolean =
+        (isNight || hibernating) && now > awakeUntil && quiet && !workoutActive && !ringing
 
     fun keepOn(keepScreenOnPref: Boolean, workoutActive: Boolean): Boolean = keepScreenOnPref || workoutActive
 }

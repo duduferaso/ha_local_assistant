@@ -40,6 +40,7 @@ Nome sugerido do arquivo: `home-control-pacote-AAAA-MM-DD-HHMM.json`.
   },
   "som":   { "bipe": true, "volume": 90, "silencioMs": 900 },
   "noite": { "ligado": true, "inicio": 23, "fim": 6, "respostasBaixas": true, "volume": 35, "falarAvisos": false },
+  "hibernacao": { "ligado": true, "acordarSozinho": true, "hora": 6, "minuto": 0 },
   "tela":  { "manterLigada": true, "brilhoMinimo": false, "relogio": true, "reduzirMovimento": false },
   "sistema": { "iniciarAoLigar": true, "atualizarSozinho": true },
   "aprendizado": { "correcoes": [] },
@@ -66,6 +67,7 @@ Nome sugerido do arquivo: `home-control-pacote-AAAA-MM-DD-HHMM.json`.
 | `modulos.agenda.agendaNova` | Entidade `calendar.*` que recebe compromissos novos. Vazio = a primeira que aceitar. |
 | `modulos.listas.compras` / `tarefas` | Entidades `todo.*`. Vazio = escolhe pelo nome. |
 | `aprendizado.correcoes` | Correções aprendidas ("ele entendeu X, era Y"). Formato interno, repassado como veio. |
+| `hibernacao` | "Hey Tony, boa noite": hibernar (microfone desligado, tela no mínimo) e, se `acordarSozinho`, voltar às `hora`:`minuto`. Desde a 2.0.0-alfa.3; quem não conhece ignora. |
 | `extras` | Ajustes que ainda não viraram módulo. Quem não conhece ignora. |
 
 ## Planta

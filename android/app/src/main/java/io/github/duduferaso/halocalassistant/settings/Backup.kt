@@ -44,6 +44,8 @@ object Backup {
             "quiet_at_night" to p.quietAtNight, "night_volume" to p.nightVolume, "speak_at_night" to p.speakAtNight,
             "keep_screen_on" to p.keepScreenOn, "dim_screen" to p.dimScreen, "show_clock" to p.showClock,
             "reduce_motion" to p.reduceMotion, "start_on_boot" to p.startOnBoot, "auto_update" to p.autoUpdate,
+            "good_night_sleep" to p.goodNightSleep, "hibernate_wake" to p.hibernateWake,
+            "hibernate_wake_hour" to p.hibernateWakeHour, "hibernate_wake_minute" to p.hibernateWakeMinute,
             "learned_fixes" to p.learnedFixes, "server_temp_limit" to p.serverTempLimit, "server_sensors" to p.serverSensors
         )
         val arquivos = HashMap<String, ByteArray>()

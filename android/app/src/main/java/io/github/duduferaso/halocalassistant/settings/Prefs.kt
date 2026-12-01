@@ -234,6 +234,30 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("speak_at_night", false)
         set(v) = sp.edit().putBoolean("speak_at_night", v).apply()
 
+    // ---- "Hey Tony, boa noite": hibernar (microfone desligado e tela no mínimo)
+    var goodNightSleep: Boolean
+        get() = sp.getBoolean("good_night_sleep", true)
+        set(v) = sp.edit().putBoolean("good_night_sleep", v).apply()
+    var hibernateWake: Boolean
+        get() = sp.getBoolean("hibernate_wake", true)
+        set(v) = sp.edit().putBoolean("hibernate_wake", v).apply()
+    var hibernateWakeHour: Int
+        get() = sp.getInt("hibernate_wake_hour", 6)
+        set(v) = sp.edit().putInt("hibernate_wake_hour", v).apply()
+    var hibernateWakeMinute: Int
+        get() = sp.getInt("hibernate_wake_minute", 0)
+        set(v) = sp.edit().putInt("hibernate_wake_minute", v).apply()
+    fun hibernateAjuste() = io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste(
+        goodNightSleep, hibernateWake, hibernateWakeHour, hibernateWakeMinute)
+    /** Hibernando agora (sobrevive a reinício do celular). */
+    var hibernating: Boolean
+        get() = sp.getBoolean("hibernating", false)
+        set(v) = sp.edit().putBoolean("hibernating", v).apply()
+    /** Quando acordar da hibernação (epoch ms); 0 = só com toque. */
+    var hibernateWakeAt: Long
+        get() = sp.getLong("hibernate_wake_at", 0L)
+        set(v) = sp.edit().putLong("hibernate_wake_at", v).apply()
+
     /** Pausa total: o Jarvis Home (app antigo) está usando o celular; este não ouve, não fala e não inicia sozinho. */
     var pausedForOther: Boolean
         get() = sp.getBoolean("paused_for_other", false)
