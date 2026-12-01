@@ -7,7 +7,8 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Ver
 Primeiro lançamento aberto: o Jarvis Home 1.16 virando Home Control.
 
 ### Adicionado
-- "Hey Tony, boa noite": o app hiberna (microfone desligado, tela no mínimo) e acorda no horário escolhido em Engrenagem → Tela, ou com um toque.
+- Configurações num menu de 5 categorias (Conexão, Voz, Funções, Tela, Sistema) no lugar das 6 abas, com busca em todas as configurações (acha por sinônimo: “senha” leva ao token, “backup” ao pacote). Seções repetidas foram juntadas: noite e hibernar ficam lado a lado, o treino físico foi para Funções.
+- "Hey Tony, boa noite": o app hiberna (microfone desligado, tela no mínimo) e acorda no horário escolhido em Engrenagem → Tela → Boa noite: hibernar, ou com um toque.
 - Pacote de configuração (formato 1): importa a casa do Jarvis Home ou de um backup e exporta a sua.
 - Planta de cada casa em `planta.json`, com paredes calculadas a partir dos cômodos; sem planta, só o personagem.
 - Pausa total e troca com o Jarvis Home, para os dois apps conviverem no mesmo celular.

@@ -15,9 +15,14 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -34,6 +39,7 @@ import io.github.duduferaso.halocalassistant.domain.StateBus
 import io.github.duduferaso.halocalassistant.network.Backends
 import io.github.duduferaso.halocalassistant.network.HaDirectBackend
 import io.github.duduferaso.halocalassistant.service.JarvisForegroundService
+import io.github.duduferaso.halocalassistant.settings.MenuConfig
 import io.github.duduferaso.halocalassistant.settings.Prefs
 import io.github.duduferaso.halocalassistant.wakeword.PersonalStore
 import io.github.duduferaso.halocalassistant.home.HomeApi
@@ -44,17 +50,33 @@ import java.util.Locale
 class SettingsActivity : Activity() {
 
     private lateinit var prefs: Prefs
-    /** Aba onde os próximos campos entram (cada seção vai para a sua aba). */
+    /** Cartão onde os próximos campos entram (o da seção atual). */
     private lateinit var form: LinearLayout
     private lateinit var content: LinearLayout
-    private lateinit var tabBar: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var bottomBar: LinearLayout
-    private val tabs = LinkedHashMap<String, LinearLayout>()
-    private var tabBox: LinearLayout? = null
-    private val chips = HashMap<String, TextView>()
+    private lateinit var menu: LinearLayout
+    private lateinit var titleView: TextView
+    private lateinit var backView: TextView
+    private lateinit var searchField: EditText
+    private lateinit var clearSearch: TextView
+    private lateinit var emptyView: TextView
+    /** Página de cada categoria do menu (id → caixa com as seções). */
+    private val pages = LinkedHashMap<String, LinearLayout>()
+    /** Título da categoria dentro da página: só aparece nos resultados da busca. */
+    private val pageHeads = HashMap<String, TextView>()
+    private val secs = ArrayList<Sec>()
+    private var curSec: Sec? = null
+    /** Página aberta: "" = menu. */
+    private var page = ""
     private val handler = Handler(Looper.getMainLooper())
     private var player: AudioPlayer? = null
+
+    /** Um campo (e as notas que o explicam): é o que a busca mostra ou esconde. */
+    private class Linha(val views: MutableList<View>, val texto: StringBuilder)
+    private class Sec(val info: MenuConfig.Secao, val header: TextView, val card: LinearLayout) {
+        val linhas = ArrayList<Linha>()
+    }
 
     private lateinit var urlField: EditText
     private lateinit var terminalField: EditText
@@ -120,16 +142,26 @@ class SettingsActivity : Activity() {
         // cabeçalho
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(4))
         }
-        head.addView(TextView(this).apply {
+        backView = TextView(this).apply {
+            text = "‹"
+            setTextColor(cyan)
+            textSize = 26f
+            setPadding(0, 0, dp(14), dp(4))
+            contentDescription = "Voltar"
+            setOnClickListener { voltar() }
+        }
+        head.addView(backView)
+        titleView = TextView(this).apply {
             text = "CONFIGURAÇÕES"
             setTextColor(cyan)
             textSize = 15f
             letterSpacing = 0.25f
             typeface = Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        head.addView(titleView, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(TextView(this).apply {
             text = "v" + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" })
             setTextColor(Color.argb(140, 200, 230, 235))
@@ -144,11 +176,9 @@ class SettingsActivity : Activity() {
             setOnClickListener { finish() }
         })
         root.addView(head)
-        tabBar = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(12), dp(12), dp(12), dp(8)) }
-        root.addView(android.widget.HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(tabBar)
-        }, LinearLayout.LayoutParams(-1, -2))
+        root.addView(searchBar(), LinearLayout.LayoutParams(-1, -2).apply {
+            leftMargin = dp(20); rightMargin = dp(20); topMargin = dp(10); bottomMargin = dp(4)
+        })
         scroll = ScrollView(this)
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -158,105 +188,267 @@ class SettingsActivity : Activity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         bottomBar = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(6), dp(20), dp(14)) }
         root.addView(bottomBar, LinearLayout.LayoutParams(-1, -2))
+        // o teclado só abre quando a pessoa toca na busca ou num campo
+        root.isFocusableInTouchMode = true
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContentView(root)
-        TAB_ORDER.forEach { tab(it) }
+        root.requestFocus()
+        buildMenu()
         build()
+        ordenarSecoes()
         val update = intent?.getBooleanExtra(io.github.duduferaso.halocalassistant.update.UpdateFlow.EXTRA_UPDATE, false) == true
-        selectTab(if (update) "Sistema" else lastTab)
+        showPage(if (update) "sistema" else lastPage)
         if (update) io.github.duduferaso.halocalassistant.update.UpdateFlow.run(this)
     }
 
-    // ------------------------------------------------------------------ abas
+    // ------------------------------------------------------------------ menu, páginas e busca
 
     companion object {
-        private val TAB_ORDER = listOf("Conexão", "Voz", "Comandos", "Agenda", "Tela", "Sistema")
-        /** Em que aba fica cada seção. */
-        private val SECTION_TAB = mapOf(
-            "Home Assistant (rede local)" to "Conexão",
-            "Assistente" to "Voz",
-            "Chamada por voz: “Hey Tony”" to "Voz",
-            "Escuta e resposta" to "Voz",
-            "Aprendizado (reforço)" to "Voz",
-            "Comandos de luz" to "Comandos",
-            "Entender melhor os comandos" to "Comandos",
-            "Listas de compras e de tarefas" to "Comandos",
-            "Treino" to "Comandos",
-            "Agenda" to "Agenda",
-            "Avisos do Home Assistant" to "Agenda",
-            "Informações na tela" to "Tela",
-            "Planta da casa" to "Tela",
-            "Modo noite" to "Tela",
-            "Boa noite: hibernar" to "Tela",
-            "Tela e terminal" to "Tela",
-            "Diagnóstico" to "Sistema",
-            "Pacote de configuração" to "Sistema",
-            "Jarvis Home (app antigo)" to "Sistema",
-            "Atualizações" to "Sistema"
-        )
         private const val REQ_IMPORT = 702
         private const val REQ_EXPORT_PACOTE = 703
-        /** Volta na mesma aba ao reabrir (ex.: depois de treinar a voz). */
-        private var lastTab = "Conexão"
+        /** Volta na mesma página ao reabrir (ex.: depois de treinar a voz). "" = menu. */
+        private var lastPage = ""
     }
 
-    private fun tab(name: String) {
-        form = tabs.getOrPut(name) {
+    private fun rounded(fill: Int, stroke: Int = 0, radius: Int = 16) = android.graphics.drawable.GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat()
+        setColor(fill)
+        if (stroke != 0) setStroke(dp(1), stroke)
+    }
+
+    private fun searchBar(): View {
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), 0, dp(6), 0)
+            background = rounded(Color.rgb(13, 21, 25), Color.argb(70, 34, 229, 255), 22)
+        }
+        bar.addView(TextView(this).apply {
+            text = "⌕"
+            setTextColor(cyan)
+            textSize = 20f
+            setPadding(0, 0, dp(8), dp(2))
+        })
+        searchField = EditText(this).apply {
+            hint = "Buscar nas configurações"
+            setHintTextColor(Color.rgb(94, 122, 128))
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            background = null
+            isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setPadding(0, dp(10), 0, dp(10))
+            setOnEditorActionListener { _, _, _ -> hideKeyboard(); true }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { applySearch() }
+            })
+        }
+        bar.addView(searchField, LinearLayout.LayoutParams(0, -2, 1f))
+        clearSearch = TextView(this).apply {
+            text = "✕"
+            setTextColor(Color.argb(170, 200, 230, 235))
+            textSize = 16f
+            setPadding(dp(12), dp(8), dp(10), dp(8))
+            contentDescription = "Limpar a busca"
+            visibility = View.GONE
+            setOnClickListener { searchField.setText(""); hideKeyboard() }
+        }
+        bar.addView(clearSearch)
+        return bar
+    }
+
+    /** Menu: uma linha por categoria; cada uma abre a sua página. */
+    private fun buildMenu() {
+        menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(12), 0, 0) }
+        content.addView(menu)
+        emptyView = TextView(this).apply {
+            setTextColor(Color.argb(170, 220, 235, 240))
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(dp(8), dp(40), dp(8), dp(8))
+            visibility = View.GONE
+        }
+        content.addView(emptyView)
+        for (c in MenuConfig.CATEGORIAS) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(18), dp(16), dp(14), dp(16))
+                background = rounded(Color.rgb(13, 21, 25), Color.argb(40, 34, 229, 255))
+                setOnClickListener { hideKeyboard(); showPage(c.id) }
+            }
+            row.addView(TextView(this).apply {
+                text = c.icone
+                setTextColor(cyan)
+                textSize = 22f
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(36), -2))
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), 0, dp(8), 0) }
+            col.addView(TextView(this).apply {
+                text = c.titulo
+                setTextColor(Color.WHITE)
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            col.addView(TextView(this).apply {
+                text = c.resumo
+                setTextColor(Color.argb(170, 220, 235, 240))
+                textSize = 12f
+                setPadding(0, dp(2), 0, 0)
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            row.addView(TextView(this).apply {
+                text = "›"
+                setTextColor(Color.argb(150, 34, 229, 255))
+                textSize = 24f
+            })
+            menu.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
             val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
-            content.addView(box)
-            val chip = TextView(this).apply {
-                text = name
-                textSize = 15f
-                setPadding(dp(16), dp(9), dp(16), dp(9))
-                setOnClickListener { selectTab(name) }
+            val headTv = TextView(this).apply {
+                text = c.titulo
+                setTextColor(Color.WHITE)
+                textSize = 17f
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(4), dp(22), 0, 0)
+                visibility = View.GONE
             }
-            tabBar.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-            chips[name] = chip
-            box
+            box.addView(headTv)
+            content.addView(box)
+            pages[c.id] = box
+            pageHeads[c.id] = headTv
         }
-        tabBox = form
     }
 
-    private fun selectTab(name: String) {
-        val n = if (tabs.containsKey(name)) name else TAB_ORDER.first()
-        lastTab = n
-        for ((k, v) in tabs) v.visibility = if (k == n) View.VISIBLE else View.GONE
-        for ((k, c) in chips) {
-            val on = k == n
-            c.setTextColor(if (on) Color.BLACK else cyan)
-            c.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            c.background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                if (on) setColor(cyan) else setStroke(dp(1), Color.argb(120, 34, 229, 255))
-            }
+    /** Põe as seções de cada página na ordem do MenuConfig, qualquer que seja a ordem em que foram montadas. */
+    private fun ordenarSecoes() {
+        val ordem = MenuConfig.SECOES.map { it.titulo }
+        for ((id, box) in pages) {
+            val doMenu = secs.filter { it.info.categoria == id }
+                .sortedBy { ordem.indexOf(it.info.titulo).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+            for (s in doMenu) { box.removeView(s.header); box.removeView(s.card) }
+            for (s in doMenu) { box.addView(s.header); box.addView(s.card) }
         }
+    }
+
+    private fun showPage(id: String) {
+        val p = if (id.isEmpty() || pages.containsKey(id)) id else ""
+        page = p
+        lastPage = p
+        if (searching()) { applySearch(); return }
+        menu.visibility = if (p.isEmpty()) View.VISIBLE else View.GONE
+        for ((k, v) in pages) v.visibility = if (k == p) View.VISIBLE else View.GONE
+        titleView.text = (MenuConfig.categoria(p)?.titulo ?: "Configurações").uppercase(Locale("pt", "BR"))
+        backView.visibility = if (p.isEmpty()) View.GONE else View.VISIBLE
         scroll.scrollTo(0, 0)
+    }
+
+    private fun searching() = MenuConfig.termos(searchField.text.toString()).isNotEmpty()
+
+    /** Mostra só as linhas que combinam com a busca, de todas as páginas, cada uma sob o nome da categoria. */
+    private fun applySearch() {
+        val q = searchField.text.toString()
+        clearSearch.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+        if (!searching()) {
+            for (s in secs) {
+                s.header.visibility = View.VISIBLE
+                s.card.visibility = View.VISIBLE
+                for (l in s.linhas) for (v in l.views) v.visibility = View.VISIBLE
+            }
+            for (h in pageHeads.values) h.visibility = View.GONE
+            emptyView.visibility = View.GONE
+            showPage(page)
+            return
+        }
+        menu.visibility = View.GONE
+        val porPagina = HashMap<String, Int>()
+        for (s in secs) {
+            var n = 0
+            for (l in s.linhas) {
+                val ok = MenuConfig.combina(q, s.info, l.texto.toString())
+                for (v in l.views) v.visibility = if (ok) View.VISIBLE else View.GONE
+                if (ok) n++
+            }
+            s.header.visibility = if (n > 0) View.VISIBLE else View.GONE
+            s.card.visibility = if (n > 0) View.VISIBLE else View.GONE
+            porPagina[s.info.categoria] = (porPagina[s.info.categoria] ?: 0) + n
+        }
+        var total = 0
+        for ((id, box) in pages) {
+            val n = porPagina[id] ?: 0
+            box.visibility = if (n > 0) View.VISIBLE else View.GONE
+            pageHeads[id]?.visibility = View.VISIBLE
+            total += n
+        }
+        emptyView.text = "Nada encontrado para “${q.trim()}”."
+        emptyView.visibility = if (total == 0) View.VISIBLE else View.GONE
+        titleView.text = "BUSCA"
+        backView.visibility = View.VISIBLE
+        scroll.scrollTo(0, 0)
+    }
+
+    private fun voltar() {
+        when {
+            searchField.text.isNotEmpty() -> { searchField.setText(""); hideKeyboard() }
+            page.isNotEmpty() -> showPage("")
+            else -> finish()
+        }
+    }
+
+    @Deprecated("Activity sem AndroidX: o voltar do sistema passa por aqui")
+    override fun onBackPressed() {
+        if (searchField.text.isEmpty() && page.isEmpty()) super.onBackPressed() else voltar()
+    }
+
+    private fun hideKeyboard() {
+        try {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(searchField.windowToken, 0)
+            searchField.clearFocus()
+        } catch (t: Throwable) { JLog.w("Teclado", t) }
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    /** Título da seção + um cartão onde entram os campos seguintes. */
+    /** Título da seção + um cartão onde entram os campos seguintes, na página da categoria da seção. */
     private fun section(title: String) {
-        SECTION_TAB[title]?.let { tab(it) }
-        val box = tabBox ?: form
-        box.addView(TextView(this).apply {
+        val info = MenuConfig.secao(title) ?: run {
+            JLog.w("Seção sem categoria no MenuConfig: $title")
+            MenuConfig.Secao(title, "sistema")
+        }
+        val box = pages.getValue(info.categoria)
+        val header = TextView(this).apply {
             text = title.uppercase(Locale("pt", "BR"))
             setTextColor(cyan)
             textSize = 12f
             letterSpacing = 0.2f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(dp(4), dp(22), 0, dp(8))
-        })
+        }
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(14))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat()
-                setColor(Color.rgb(13, 21, 25))
-                setStroke(dp(1), Color.argb(40, 34, 229, 255))
-            }
+            background = rounded(Color.rgb(13, 21, 25), Color.argb(40, 34, 229, 255))
         }
+        box.addView(header)
         box.addView(card)
+        val s = Sec(info, header, card)
+        secs.add(s)
+        curSec = s
         form = card
+    }
+
+    /** Registra um campo novo para a busca. */
+    private fun linha(texto: String, vararg views: View) {
+        curSec?.linhas?.add(Linha(views.toMutableList(), StringBuilder(texto)))
+    }
+
+    /** Junta a view à linha anterior da seção (a nota que explica o campo de cima); sem linha, abre uma. */
+    private fun anexa(texto: String, v: View) {
+        val l = curSec?.linhas?.lastOrNull()
+        if (l == null) linha(texto, v) else { l.views.add(v); l.texto.append(' ').append(texto) }
     }
 
     private fun listsText(): String =
@@ -292,7 +484,8 @@ class SettingsActivity : Activity() {
         }.start()
     }
 
-    private fun note(text: String): TextView {
+    /** Nota explicativa; a busca também procura nela ([busca] serve para notas que mudam sozinhas). */
+    private fun note(text: String, busca: String = text): TextView {
         val tv = TextView(this).apply {
             this.text = text
             setTextColor(Color.argb(170, 220, 235, 240))
@@ -300,24 +493,28 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(2), 0, dp(6))
         }
         form.addView(tv)
+        anexa(busca, tv)
         return tv
     }
 
-    private fun field(label: String, value: String, hintText: String, type: Int): EditText {
-        form.addView(TextView(this).apply {
+    private fun field(label: String, value: String, hintText: String, type: Int, lines: Int = 1): EditText {
+        val tv = TextView(this).apply {
             text = label
             setTextColor(Color.rgb(232, 246, 248))
             textSize = 14f
             setPadding(0, dp(8), 0, 0)
-        })
+        }
+        form.addView(tv)
         val et = EditText(this).apply {
             setText(value)
             hint = hintText
             inputType = type
             setTextColor(Color.WHITE)
             setHintTextColor(Color.rgb(94, 122, 128))
+            if (lines > 1) { minLines = lines; gravity = Gravity.TOP; textSize = 14f }
         }
         form.addView(et)
+        linha("$label $hintText", tv, et)
         return et
     }
 
@@ -330,6 +527,7 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(10), 0, dp(10))
         }
         form.addView(sw)
+        linha(label, sw)
         return sw
     }
 
@@ -355,6 +553,7 @@ class SettingsActivity : Activity() {
             })
         }
         form.addView(sb)
+        linha(label, tv, sb)
     }
 
     private fun button(label: String, onClick: () -> Unit): Button {
@@ -364,6 +563,7 @@ class SettingsActivity : Activity() {
             setOnClickListener { onClick() }
         }
         form.addView(b, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        linha(label, b)
         return b
     }
 
@@ -384,8 +584,7 @@ class SettingsActivity : Activity() {
         note("O app baixa a versão nova e o Android pergunta “Instalar?”. Configurações, token e treino de voz continuam. " +
             "Na primeira vez o Android pede para permitir instalar a partir do Home Control.")
 
-        section("Home Assistant (rede local)")
-        swDirect = switch("Conectar direto ao Home Assistant", prefs.directMode)
+        section("Home Assistant")
         urlField = field("Endereço", prefs.serverUrl, "homeassistant.local:8123",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         val hasToken = prefs.token.isNotEmpty()
@@ -396,23 +595,23 @@ class SettingsActivity : Activity() {
             "Use um usuário SEM administrador. O token fica cifrado no Keystore do Android.")
         pipelineField = field("Pipeline (opcional)", prefs.pipelineId, "vazio = assistente preferido do HA",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
-        terminalField = field("Terminal (só com orquestrador)", prefs.terminalId, "parede", InputType.TYPE_CLASS_TEXT)
-        note("Desligue “Conectar direto” apenas se usar o orquestrador opcional (porta 8765).")
         button("Testar conexão") { testConnection() }
-        connResult = note("")
+        connResult = note("", busca = "")
 
-        section("Assistente")
+        section("Avançado")
+        swDirect = switch("Conectar direto ao Home Assistant", prefs.directMode)
+        terminalField = field("Terminal (só com orquestrador)", prefs.terminalId, "parede", InputType.TYPE_CLASS_TEXT)
+        note("Desligue “Conectar direto” apenas se usar o orquestrador opcional (porta 8765). O normal é deixar ligado.")
+
+        section("Chamada: “Hey Tony”")
         swEnabled = switch("Assistente ativo (desligado = microfone fechado)", prefs.assistantEnabled)
         swWake = switch("Ativar por voz", prefs.wakeWordEnabled)
-
-        section("Chamada por voz: “Hey Tony”")
-        val personalInfo = note("")
         val personalSet = PersonalStore.load(this)
         personalThreshold = personalSet.threshold
-        personalInfo.text = "Compara o som de cada fala com exemplos de quem mora aqui. Não depende de sotaque. " +
+        note("Compara o som de cada fala com exemplos de quem mora aqui. Não depende de sotaque. " +
             "Exemplos: " + personalSet.templates.size +
             (if (PersonalStore.hasCustom(this)) " (treinados neste aparelho)." else " (da gravação de vocês pela casa).") +
-            "\nPode chamar com pausa (“Hey Tony”… comando) ou tudo de uma vez (“Hey Tony, liga a luz”)."
+            "\nPode chamar com pausa (“Hey Tony”… comando) ou tudo de uma vez (“Hey Tony, liga a luz”).")
         button("Treinar a minha voz (cada pessoa da casa)") {
             save()
             startActivity(Intent(this, VoiceTrainingActivity::class.java))
@@ -438,7 +637,7 @@ class SettingsActivity : Activity() {
                 .show()
         }
 
-        section("Aprendizado (reforço)")
+        section("Aprendizado")
         swLearn = switch("Aprender quando um comando dá certo", prefs.learnFromSuccess)
         run {
             val L = io.github.duduferaso.halocalassistant.commands.Learning
@@ -474,7 +673,7 @@ class SettingsActivity : Activity() {
         slider("Volume da resposta", 0, 100, 5, volume, { v -> "$v%" }) { volume = it }
         swBeep = switch("Bipe ao começar a ouvir", prefs.beep)
 
-        section("Treino")
+        section("Treino físico")
         note("Por voz: “Hey Tony, treino de 5 exercícios e 5 séries”, “pausa”, “continua”, “quanto falta?”, “para o treino”. " +
             "Ele avisa a série e o exercício em voz alta; a tela inicial mostra a fase e a contagem.")
         button("Ajustar o padrão do treino (tempos e quantidades)") {
@@ -482,7 +681,7 @@ class SettingsActivity : Activity() {
             startActivity(Intent(this, WorkoutActivity::class.java))
         }
 
-        section("Comandos de luz")
+        section("Luzes")
         swLocalLights = switch("Ligar e desligar luzes pelo próprio app", prefs.localLights)
         note("O app entende “liga/desliga/acende/apaga a luz do …” sozinho, tolerando erros do Whisper " +
             "(“deliga”, “luz do quatro”), e aciona a luz direto, sem depender das frases do Home Assistant. " +
@@ -499,21 +698,8 @@ class SettingsActivity : Activity() {
         note("Compara o que o Whisper ouviu com os nomes dos cômodos e dispositivos do Home Assistant " +
             "(lidos automaticamente) e corrige erros como “luz do zoquart” → “luz do quarto”. " +
             "Nomes lidos agora: " + HaDirectBackend.vocabulary.size + ".")
-        form.addView(TextView(this).apply {
-            text = "Palavras e frases extras (uma por linha)"
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            setPadding(0, dp(8), 0, 0)
-        })
-        vocabField = EditText(this).apply {
-            setText(prefs.extraVocabulary)
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            minLines = 4
-            gravity = Gravity.TOP
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        }
-        form.addView(vocabField)
+        vocabField = field("Palavras e frases extras (uma por linha)", prefs.extraVocabulary, "",
+            InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE, lines = 4)
         note("Ex.: nomes de scripts e comandos personalizados. Escreva do jeito que você fala.")
 
         section("Listas de compras e de tarefas")
@@ -581,10 +767,17 @@ class SettingsActivity : Activity() {
             }.start()
         }
 
-        section("Informações na tela")
-        swShowAgenda = switch("Mostrar próximos compromissos", prefs.showAgenda)
+        section("Tela inicial")
+        swClock = switch("Mostrar relógio", prefs.showClock)
+        swFloorPlan = switch("Mostrar a planta 3D da casa (em espera)", prefs.showFloorPlan)
+        note("Cada cômodo acende quando a luz dele está ligada; toque para ligar/desligar. " +
+            "Toque e segure num cômodo para escolher quais luzes/relés do Home Assistant ele controla " +
+            "(sem escolha, o app procura pelo nome do cômodo).")
         swShowLights = switch("Mostrar luzes (tocar liga e desliga)", prefs.showLights)
         swShowWeather = switch("Mostrar clima (some sozinho sem internet)", prefs.showWeather)
+        swShowAgenda = switch("Mostrar próximos compromissos", prefs.showAgenda)
+
+        section("Alerta do servidor")
         tempLimit = prefs.serverTempLimit
         slider("Alerta de temperatura do servidor", 50, 95, 5, tempLimit, { v -> "$v °C" }) { tempLimit = it }
         note("Sensores do servidor encontrados: " + HomeModel.serverInfo.joinToString("; ").ifEmpty { "nenhum" } +
@@ -592,13 +785,7 @@ class SettingsActivity : Activity() {
         sensorsField = field("Sensores do servidor (opcional)", prefs.serverSensors,
             "vazio = detectar sozinho (ex.: sensor.processor_temperature)", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
 
-        section("Planta da casa")
-        swFloorPlan = switch("Mostrar a planta 3D na tela inicial (em espera)", prefs.showFloorPlan)
-        note("Cada cômodo acende quando a luz dele está ligada; toque para ligar/desligar. " +
-            "Toque e segure num cômodo para escolher quais luzes/relés do Home Assistant ele controla " +
-            "(sem escolha, o app procura pelo nome: sala, jantar, cozinha, quarto…).")
-
-        section("Modo noite")
+        section("Noite")
         swNight = switch("Tela no mínimo à noite (o primeiro toque só acende)", prefs.nightMode)
         nightStart = prefs.nightStart
         nightEnd = prefs.nightEnd
@@ -622,11 +809,11 @@ class SettingsActivity : Activity() {
         slider("Acordar às (hora)", 0, 23, 1, hibHour.coerceIn(0, 23), { v -> "${v}h" }) { hibHour = it }
         slider("Minutos", 0, 45, 15, (hibMinute / 15 * 15).coerceIn(0, 45), { v -> "%02d".format(v) }) { hibMinute = it }
 
-        section("Tela e terminal")
+        section("Aparelho")
         swScreenOn = switch("Manter tela ligada", prefs.keepScreenOn)
-        swDim = switch("Brilho mínimo (modo noturno)", prefs.dimScreen)
+        swDim = switch("Brilho sempre no mínimo (a qualquer hora)", prefs.dimScreen)
+        note("Para escurecer só à noite, use “Noite”.")
         swMotion = switch("Reduzir animações", prefs.reduceMotion)
-        swClock = switch("Mostrar relógio", prefs.showClock)
         swBoot = switch("Iniciar com o aparelho", prefs.startOnBoot)
         swHome = switch("Modo terminal (Home Control como tela inicial)",
             packageManager.getComponentEnabledSetting(homeAlias) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED)
@@ -677,9 +864,10 @@ class SettingsActivity : Activity() {
         }
 
         section("Diagnóstico")
-        diag = note("")
+        diag = note("", busca = "estado nível do microfone última ativação")
         micBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
         form.addView(micBar, LinearLayout.LayoutParams(-1, dp(14)))
+        anexa("", micBar)
         note("Barra = nível do microfone em tempo real. Fale “Hey Tony” e veja se “Última ativação” muda.")
         button("Simular ativação (sem wake word)") {
             JarvisForegroundService.send(this, JarvisForegroundService.ACTION_LISTEN)
@@ -862,7 +1050,7 @@ class SettingsActivity : Activity() {
                             "Pacote de ${s.origem.trim()} importado: ${s.ajustes} ajustes" +
                                 (if (s.voz) ", voz" else ", sem voz (treine em Voz)") +
                                 (if (s.planta) ", planta" else ", sem planta") +
-                                (if (s.token) ", com o token." else ". Confira o token na aba Conexão.")
+                                (if (s.token) ", com o token." else ". Confira o token em Conexão.")
                         } catch (e: Throwable) {
                             JLog.w("Falha ao importar", e)
                             handler.post {

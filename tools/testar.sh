@@ -18,7 +18,7 @@ SUITES_RUINS=()
 COMMON=$(ls $A/commands/*.kt $A/calendar/*.kt)
 COMMON="$COMMON $A/network/TextCorrector.kt $A/network/CommandMatcher.kt $A/network/MiniWebSocket.kt \
  $A/home/Forecast.kt $A/home/FloorPlan.kt $A/home/Planta.kt $A/home/HomeParser.kt $A/home/HomeApi.kt \
- $A/settings/PacoteConfig.kt $A/domain/AssistantState.kt $A/wakeword/PersonalDetector.kt \
+ $A/settings/PacoteConfig.kt $A/settings/MenuConfig.kt $A/domain/AssistantState.kt $A/wakeword/PersonalDetector.kt \
  $A/audio/VoiceActivityDetector.kt tests/jvm/OrgJson.kt tests/jvm/JLogStub.kt tests/jvm/PlantaTeste.kt"
 
 conta() {  # $1 = nome, $2 = saída
@@ -38,7 +38,7 @@ if tools/checar_textos.sh >/dev/null; then echo "✓ nenhum nome antigo à vista
 else tools/checar_textos.sh | tail -5; SUITES_RUINS+=("textos (nome antigo)"); FALHAS=$((FALHAS + 1)); fi
 
 echo "== unitários"
-for d in comandos timers treino listas tempo aprendizado corretor planta vad agenda pacote; do
+for d in comandos timers treino listas tempo aprendizado corretor planta vad agenda pacote config; do
   if ! "$KOTLINC" $COMMON tests/jvm_$d/*.kt -include-runtime -d "$OUT/$d.jar" 2>"$OUT/$d.err"; then
     SUITES_RUINS+=("jvm_$d (não compilou)"); echo "✗ jvm_$d não compilou"; grep -E "error" "$OUT/$d.err" | head -5; continue
   fi

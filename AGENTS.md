@@ -46,6 +46,7 @@ Pontos que importam (cada um tem teste):
 - **Pacote de configuração** (`settings/PacoteConfig` puro + `settings/Backup`): exporta e importa a casa inteira; importa também o pacote do Jarvis Home.
 - **Convivência com o Jarvis Home** durante a transição: pausa total (`Prefs.pausedForOther`) e broadcasts `io.github.duduferaso.halocalassistant.PAUSAR` / `br.com.jarvishome.PAUSAR`.
 - **Alarme:** o toque se cala 3,5 s quando alguém fala (`AlarmHold`), para a chamada ser reconhecida por cima do bipe.
+- **Configurações** (`settings/MenuConfig`, puro): menu de categorias, página por categoria e busca em tudo. Seção nova na tela entra também no `MenuConfig` (o teste `jvm_config` confere os dois lados).
 - **Boa noite** (`commands/Hibernate`): "Hey Tony, boa noite" (só a despedida, sem outro comando) responde, e o serviço hiberna depois de falar: repouso (microfone desligado), tela no mínimo (`ScreenRules`, `hibernating`), acorda no horário configurado (`Prefs.hibernateWakeAt`, conferido no `timerLoop`) ou com toque.
 
 ## Mapa do código
@@ -61,7 +62,7 @@ Pontos que importam (cada um tem teste):
 | `commands/` | **Lógica pura, testável na JVM:** `LightCommands`, `Timers`, `AlarmHold`, `ScreenRules`, `Hibernate`, `Workout`, `Lists`, `Learning` |
 | `home/` | `HomeApi` (REST), `HomeParser`, `HomeModel`, `HomeMonitor`, `FloorPlan`, `Planta`, `PlantaStore`, `Forecast`, `LightControl` |
 | `calendar/` | `CalendarParser`, `CalendarAssistant`, `CalendarModel` |
-| `settings/` | `Prefs`, `Backup` (pacote), `PacoteConfig`, `Provisioning`, `SecureStore` |
+| `settings/` | `Prefs`, `Backup` (pacote), `PacoteConfig`, `MenuConfig` (categorias, seções e busca da tela de configurações), `Provisioning`, `SecureStore` |
 | `ui/` | `MainActivity`, `SettingsActivity`, `FloorPlanView`, `CharacterView`, `VoiceTrainingActivity`, `CommandTrainingActivity`, `AgendaActivity`, `WorkoutActivity` |
 | `update/` | `Updater` (GitHub Releases), `UpdateFlow`, `ApkInstaller` |
 | `domain/` | `StateBus`, `JLog`, `CommandHistory`, `CrashLog` |
