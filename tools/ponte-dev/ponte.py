@@ -78,7 +78,7 @@ def ips_locais():
     ips = set()
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("10.255.255.255", 1))      # não envia nada: só descobre a interface de saída
+        s.connect(("192.0.2.1", 1))      # endereço de documentação; UDP não envia nada: só descobre a interface de saída
         ips.add(s.getsockname()[0])
         s.close()
     except OSError:

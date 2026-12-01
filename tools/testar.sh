@@ -57,6 +57,9 @@ sleep 0.5
 conta "jvm_update" "$(java -cp "$OUT/upd.jar" UpdaterTestKt "http://127.0.0.1:$PORTA" 2>&1)"
 kill $SRV 2>/dev/null
 
+echo "== checagem de privacidade"
+conta "privacidade" "$(bash tests/privacidade/test_privacidade.sh 2>&1)"
+
 echo "== ponte do modo desenvolvedor"
 conta "ponte" "$(python3 tests/ponte/test_ponte.py 2>&1)"
 
