@@ -43,6 +43,7 @@ Pontos que importam (cada um tem teste):
 - **Sessão** (`network/HaDirectBackend`): STT → tira a chamada do texto (`TextCorrector.stripWakeWord`) → descarta alucinações do Whisper → desfazer → boa noite (hibernar) → timers → treino → listas → previsão → agenda → correções aprendidas → corretor → luzes → agente do HA.
 - **Luzes:** comando sempre `turn_on`/`turn_off` explícito, nunca `toggle`. A regra do que é luz fica só em `LightCommands.isLight`; a normalização de texto, só em `TextCorrector.normalize`. "Só o nome da luz" e treino sem verbo invertem o estado atual.
 - **Planta** (`home/Planta`, `home/FloorPlan`, `home/PlantaStore`): vem do `planta.json` de cada casa; sem planta, a tela mostra só o personagem. As paredes saem dos cômodos (`Planta.paredes`).
+- **Editor da planta** (`home/PlantaEditor` puro + `ui/PlantaEditorActivity`/`PlantaEditorView`): cômodos numa grade de 0,5 m (mover, redimensionar pelos cantos, "estender" para cômodo em L), portas com um toque na parede, "sem parede com…" (integrados), pontos de luz arrastáveis e desfazer. Renomear mantém o id do cômodo, para as luzes escolhidas continuarem valendo. Ao salvar, desloca tudo para começar em 0, 0 e descarta portas soltas.
 - **Pacote de configuração** (`settings/PacoteConfig` puro + `settings/Backup`): exporta e importa a casa inteira; importa também o pacote do Jarvis Home.
 - **Convivência com o Jarvis Home** durante a transição: pausa total (`Prefs.pausedForOther`) e broadcasts `io.github.duduferaso.halocalassistant.PAUSAR` / `br.com.jarvishome.PAUSAR`.
 - **Alarme:** o toque se cala 3,5 s quando alguém fala (`AlarmHold`), para a chamada ser reconhecida por cima do bipe.
@@ -60,10 +61,10 @@ Pontos que importam (cada um tem teste):
 | `audio/` | `VoiceActivityDetector` (VAD de energia), `AudioPlayer` |
 | `network/` | `HaDirectBackend` (sessão de voz), `MiniWebSocket`, `TextCorrector`, `CommandMatcher`, `JarvisApi` (orquestrador antigo, sem uso: a remover) |
 | `commands/` | **Lógica pura, testável na JVM:** `LightCommands`, `Timers`, `AlarmHold`, `ScreenRules`, `Hibernate`, `Workout`, `Lists`, `Learning` |
-| `home/` | `HomeApi` (REST), `HomeParser`, `HomeModel`, `HomeMonitor`, `FloorPlan`, `Planta`, `PlantaStore`, `Forecast`, `LightControl` |
+| `home/` | `HomeApi` (REST), `HomeParser`, `HomeModel`, `HomeMonitor`, `FloorPlan`, `Planta`, `PlantaEditor`, `PlantaStore`, `Forecast`, `LightControl` |
 | `calendar/` | `CalendarParser`, `CalendarAssistant`, `CalendarModel` |
 | `settings/` | `Prefs`, `Backup` (pacote), `PacoteConfig`, `MenuConfig` (categorias, seções e busca da tela de configurações), `Provisioning`, `SecureStore` |
-| `ui/` | `MainActivity`, `SettingsActivity`, `FloorPlanView`, `CharacterView`, `VoiceTrainingActivity`, `CommandTrainingActivity`, `AgendaActivity`, `WorkoutActivity` |
+| `ui/` | `MainActivity`, `SettingsActivity`, `FloorPlanView`, `PlantaEditorActivity` + `PlantaEditorView`, `CharacterView`, `VoiceTrainingActivity`, `CommandTrainingActivity`, `AgendaActivity`, `WorkoutActivity` |
 | `update/` | `Updater` (GitHub Releases), `UpdateFlow`, `ApkInstaller` |
 | `domain/` | `StateBus`, `JLog`, `CommandHistory`, `CrashLog` |
 

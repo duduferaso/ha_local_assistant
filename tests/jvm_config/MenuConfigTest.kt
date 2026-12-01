@@ -45,6 +45,8 @@ fun main() {
     acha("brilho", "Noite")
     acha("atualizar", "Atualizações")
     acha("relógio", "Tela inicial")
+    acha("paredes", "Planta da casa")
+    acha("desenhar planta", "Planta da casa")
     acha("luz", "Luzes")
     naoAcha("senha", "Noite")
     naoAcha("hibernar", "Luzes")

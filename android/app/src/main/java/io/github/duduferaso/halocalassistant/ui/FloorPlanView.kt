@@ -57,7 +57,13 @@ class FloorPlanView(context: Context) : View(context) {
     private fun px(x: Float, y: Float, z: Float = 0f) = ox + (x - y) * cosA * scale
     private fun py(x: Float, y: Float, z: Float = 0f) = oy + (x + y) * 0.5f * scale - z * scale
 
+    /** Tamanho da planta usado no último enquadramento: muda quando a planta é editada. */
+    private var fitW = -1f
+    private var fitD = -1f
+
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        fitW = FloorPlan.width; fitD = FloorPlan.depth
+        if (FloorPlan.width <= 0f || FloorPlan.depth <= 0f) return
         // projeção com escala 1, para caber na view com margem
         val xs = floatArrayOf(0f, FloorPlan.width, FloorPlan.width, 0f)
         val ys = floatArrayOf(0f, 0f, FloorPlan.depth, FloorPlan.depth)
@@ -101,6 +107,8 @@ class FloorPlanView(context: Context) : View(context) {
     }
 
     override fun onDraw(c: Canvas) {
+        // planta editada (ou carregada depois que a view já tinha tamanho): enquadra de novo
+        if ((FloorPlan.width != fitW || FloorPlan.depth != fitD) && width > 0) onSizeChanged(width, height, width, height)
         val now = System.currentTimeMillis()
         val dt = if (lastFrame == 0L) 0f else ((now - lastFrame) / 350f).coerceAtMost(1f)
         lastFrame = now

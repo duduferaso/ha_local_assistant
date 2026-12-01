@@ -193,6 +193,7 @@ class SettingsActivity : Activity() {
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         setContentView(root)
         root.requestFocus()
+        io.github.duduferaso.halocalassistant.home.PlantaStore.ensureLoaded(this)
         buildMenu()
         build()
         ordenarSecoes()
@@ -769,13 +770,36 @@ class SettingsActivity : Activity() {
 
         section("Tela inicial")
         swClock = switch("Mostrar relógio", prefs.showClock)
-        swFloorPlan = switch("Mostrar a planta 3D da casa (em espera)", prefs.showFloorPlan)
-        note("Cada cômodo acende quando a luz dele está ligada; toque para ligar/desligar. " +
-            "Toque e segure num cômodo para escolher quais luzes/relés do Home Assistant ele controla " +
-            "(sem escolha, o app procura pelo nome do cômodo).")
         swShowLights = switch("Mostrar luzes (tocar liga e desliga)", prefs.showLights)
         swShowWeather = switch("Mostrar clima (some sozinho sem internet)", prefs.showWeather)
         swShowAgenda = switch("Mostrar próximos compromissos", prefs.showAgenda)
+
+        section("Planta da casa")
+        val nComodos = io.github.duduferaso.halocalassistant.home.FloorPlan.zones.size
+        note(if (nComodos == 0) "Nenhuma planta ainda: a tela inicial mostra só o personagem."
+            else "Planta com $nComodos cômodos.")
+        button(if (nComodos == 0) "Montar a planta da casa" else "Editar a planta da casa") {
+            save()
+            startActivity(Intent(this, PlantaEditorActivity::class.java))
+            finish()
+        }
+        note("Monte os cômodos numa grade de 0,5 m; as paredes aparecem sozinhas. Toque numa parede para pôr uma porta. " +
+            "Também dá para trazer a planta pronta num pacote de configuração (Sistema).")
+        swFloorPlan = switch("Mostrar a planta 3D na tela inicial (em espera)", prefs.showFloorPlan)
+        note("Cada cômodo acende quando a luz dele está ligada; toque para ligar/desligar. " +
+            "Toque e segure num cômodo para escolher quais luzes/relés do Home Assistant ele controla " +
+            "(sem escolha, o app procura pelo nome do cômodo).")
+        if (nComodos > 0) button("Apagar a planta") {
+            AlertDialog.Builder(this)
+                .setMessage("Apagar a planta da casa? A tela inicial fica só com o personagem. As luzes e a voz continuam funcionando.")
+                .setPositiveButton("Apagar") { _, _ ->
+                    io.github.duduferaso.halocalassistant.home.PlantaStore.clear(this)
+                    JarvisForegroundService.send(this, JarvisForegroundService.ACTION_RELOAD)
+                    Toast.makeText(this, "Planta apagada", Toast.LENGTH_SHORT).show()
+                    recreate()
+                }
+                .setNegativeButton("Cancelar", null).show()
+        }
 
         section("Alerta do servidor")
         tempLimit = prefs.serverTempLimit
