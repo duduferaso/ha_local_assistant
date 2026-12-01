@@ -534,7 +534,7 @@ private class HaSession(private val backend: HaDirectBackend, private val sttOnl
         val chosen = if (cmd.which == Lists.Which.SHOPPING) backend.shoppingList else backend.tasksList
         val list = Lists.pick(cmd.which, lists, chosen)
             ?: return if (lists.isEmpty()) "Não encontrei nenhuma lista no Home Assistant. Ative a Lista de compras em Configurações, Dispositivos e serviços."
-            else "Não sei qual é a ${Lists.listName(cmd.which)}. Escolha nas configurações do Home Control, na aba Comandos."
+            else "Não sei qual é a ${Lists.listName(cmd.which)}. Escolha nas configurações, em Funções, Listas."
         val items = Lists.itemsFrom(api.todoItems(list.entityId), list.entityId)
         return when (cmd) {
             is Lists.Cmd.Read -> Lists.readSpeech(cmd.which, items)
