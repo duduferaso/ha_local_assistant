@@ -40,7 +40,8 @@ object MenuConfig {
         Secao("Avisos do Home Assistant", "funcoes", "aviso anuncio notificacao automacao falar input text"),
         Secao("Treino físico", "funcoes", "exercicio serie academia intervalado workout musculacao"),
 
-        Secao("Tela inicial", "tela", "mostrar relogio planta 3d casa comodos clima tempo previsao luzes compromissos agenda"),
+        Secao("Tela inicial", "tela", "mostrar relogio clima tempo previsao luzes compromissos agenda"),
+        Secao("Planta da casa", "tela", "planta casa comodos paredes portas editor montar desenhar editar 3d isometrica"),
         Secao("Alerta do servidor", "tela", "temperatura cpu processador disco sensor homelab"),
         Secao("Noite", "tela", "modo noite noturno escuro madrugada dormir horario volume baixo brilho avisos"),
         Secao("Boa noite: hibernar", "tela", "hibernar dormir economia economizar bateria consumo descansar acordar despertar horario microfone desligado"),

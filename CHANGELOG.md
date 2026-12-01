@@ -7,6 +7,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Ver
 Primeiro lançamento aberto: o Jarvis Home 1.16 virando Home Control.
 
 ### Adicionado
+- Editor da planta no app (Tela → Planta da casa): monte os cômodos numa grade de 0,5 m, arraste e estique pelos cantos, junte blocos para cômodos em L, toque numa parede para pôr porta e arraste os pontos de luz. As paredes aparecem sozinhas. Não precisa mais escrever o `planta.json`.
 - Configurações num menu de 5 categorias (Conexão, Voz, Funções, Tela, Sistema) no lugar das 6 abas, com busca em todas as configurações (acha por sinônimo: “senha” leva ao token, “backup” ao pacote). Seções repetidas foram juntadas: noite e hibernar ficam lado a lado, o treino físico foi para Funções.
 - "Hey Tony, boa noite": o app hiberna (microfone desligado, tela no mínimo) e acorda no horário escolhido em Engrenagem → Tela → Boa noite: hibernar, ou com um toque.
 - Pacote de configuração (formato 1): importa a casa do Jarvis Home ou de um backup e exporta a sua.
