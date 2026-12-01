@@ -18,7 +18,8 @@ fun main(a: Array<String>) {
         "volume" to 90, "silence_ms" to 900, "night_mode" to true, "night_start" to 23, "night_end" to 6,
         "quiet_at_night" to true, "night_volume" to 35, "speak_at_night" to false, "keep_screen_on" to true,
         "dim_screen" to false, "show_clock" to true, "reduce_motion" to false, "start_on_boot" to true,
-        "auto_update" to true, "learned_fixes" to "[]", "server_temp_limit" to 75, "server_sensors" to "")
+        "auto_update" to true, "learned_fixes" to "[]",
+        "good_night_sleep" to true, "hibernate_wake" to true, "hibernate_wake_hour" to 6, "hibernate_wake_minute" to 30, "server_temp_limit" to 75, "server_sensors" to "")
     val voz = ByteArray(300) { (it * 7).toByte() }
     val planta = Planta.fromJson(JSONObject(java.io.File(a.getOrElse(0) { "../examples/planta.json" }).readText()))
     val sem = PacoteConfig.montar(PacoteConfig.Fonte(ajustes, mapOf("personal/vozes.tpl" to voz), planta, "1.16.0", "2026-11-27T19:00:00-03:00"))

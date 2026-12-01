@@ -40,12 +40,13 @@ Pontos que importam (cada um tem teste):
 - **Detector pessoal** (`wakeword/`): não há exemplos de fábrica. Sem treino, o detector fica parado e a tela pede o treino ou a importação de um pacote. A decisão fica em `WakeMatch.decide` (pura). Trechos maiores que 1,9 s também são comparados pelo fim (`SegmentEnd`). O limiar automático do treino fica 0,03 abaixo da fala/TV mais parecida e **no máximo 0,20**.
 - **Reforço** (exemplos aprendidos no uso, até 10, 15% mais exigentes): só aprende quando a resposta traz `confirms` = true (luz acionada de verdade ou `action_done` do HA). Conversa nunca pode virar exemplo.
 - **Frase única × abre o microfone:** "frase de ativação + comando" de uma vez manda o áudio da chamada junto; com pausa, só o que vem depois do bipe. Nunca mande chamada + pausa + comando juntos (o Whisper devolve só a chamada).
-- **Sessão** (`network/HaDirectBackend`): STT → tira a chamada do texto (`TextCorrector.stripWakeWord`) → descarta alucinações do Whisper → desfazer → timers → treino → listas → previsão → agenda → correções aprendidas → corretor → luzes → agente do HA.
+- **Sessão** (`network/HaDirectBackend`): STT → tira a chamada do texto (`TextCorrector.stripWakeWord`) → descarta alucinações do Whisper → desfazer → boa noite (hibernar) → timers → treino → listas → previsão → agenda → correções aprendidas → corretor → luzes → agente do HA.
 - **Luzes:** comando sempre `turn_on`/`turn_off` explícito, nunca `toggle`. A regra do que é luz fica só em `LightCommands.isLight`; a normalização de texto, só em `TextCorrector.normalize`. "Só o nome da luz" e treino sem verbo invertem o estado atual.
 - **Planta** (`home/Planta`, `home/FloorPlan`, `home/PlantaStore`): vem do `planta.json` de cada casa; sem planta, a tela mostra só o personagem. As paredes saem dos cômodos (`Planta.paredes`).
 - **Pacote de configuração** (`settings/PacoteConfig` puro + `settings/Backup`): exporta e importa a casa inteira; importa também o pacote do Jarvis Home.
 - **Convivência com o Jarvis Home** durante a transição: pausa total (`Prefs.pausedForOther`) e broadcasts `io.github.duduferaso.halocalassistant.PAUSAR` / `br.com.jarvishome.PAUSAR`.
 - **Alarme:** o toque se cala 3,5 s quando alguém fala (`AlarmHold`), para a chamada ser reconhecida por cima do bipe.
+- **Boa noite** (`commands/Hibernate`): "Hey Tony, boa noite" (só a despedida, sem outro comando) responde, e o serviço hiberna depois de falar: repouso (microfone desligado), tela no mínimo (`ScreenRules`, `hibernating`), acorda no horário configurado (`Prefs.hibernateWakeAt`, conferido no `timerLoop`) ou com toque.
 
 ## Mapa do código
 
@@ -57,7 +58,7 @@ Pontos que importam (cada um tem teste):
 | `wakeword/` | `PersonalWakeWord` + `PersonalStore` (exemplos em `files/personal/vozes.tpl`, aprendidos em `aprendidos.tpl`), `PersonalDetector` (log-mel + DTW, `WakeMatch`, `SegmentEnd`, `TakeTrim`, `PersonalTrainer`) |
 | `audio/` | `VoiceActivityDetector` (VAD de energia), `AudioPlayer` |
 | `network/` | `HaDirectBackend` (sessão de voz), `MiniWebSocket`, `TextCorrector`, `CommandMatcher`, `JarvisApi` (orquestrador antigo, sem uso: a remover) |
-| `commands/` | **Lógica pura, testável na JVM:** `LightCommands`, `Timers`, `AlarmHold`, `ScreenRules`, `Workout`, `Lists`, `Learning` |
+| `commands/` | **Lógica pura, testável na JVM:** `LightCommands`, `Timers`, `AlarmHold`, `ScreenRules`, `Hibernate`, `Workout`, `Lists`, `Learning` |
 | `home/` | `HomeApi` (REST), `HomeParser`, `HomeModel`, `HomeMonitor`, `FloorPlan`, `Planta`, `PlantaStore`, `Forecast`, `LightControl` |
 | `calendar/` | `CalendarParser`, `CalendarAssistant`, `CalendarModel` |
 | `settings/` | `Prefs`, `Backup` (pacote), `PacoteConfig`, `Provisioning`, `SecureStore` |

@@ -47,7 +47,10 @@ class HaDirectBackend(
     internal val shoppingList: String = "",
     internal val tasksList: String = "",
     /** Luzes escolhidas em cada cômodo da planta (o mesmo do toque na planta): voz entende "quarto de visita". */
-    internal val floorMap: String = ""
+    internal val floorMap: String = "",
+    /** "Hey Tony, boa noite": hibernar e quando acordar. */
+    internal val hibernate: io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste =
+        io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste()
 ) : Backend {
 
     internal val base = baseUrl.trimEnd('/')
@@ -337,6 +340,20 @@ private class HaSession(private val backend: HaDirectBackend, private val sttOnl
                 onEvent(JSONObject().put("type", "response").put("text", speech).put("response_type", "action_done")
                     .put("continue_conversation", false))
                 val url = try { HaDirectBackend.speakOn(socket, 7, backend.pipelineId, speech) } catch (e: Exception) { null }
+                if (url != null) onEvent(JSONObject().put("type", "audio").put("url", url))
+                return
+            }
+
+            // "Hey Tony, boa noite": hiberna (o serviço desliga o microfone depois de falar a resposta)
+            if (backend.hibernate.ligado && text.isNotBlank() && io.github.duduferaso.halocalassistant.commands.Hibernate.isGoodNight(text)) {
+                val wake = io.github.duduferaso.halocalassistant.commands.Hibernate.nextWake(java.time.LocalDateTime.now(), backend.hibernate)
+                val speech = io.github.duduferaso.halocalassistant.commands.Hibernate.speech(wake)
+                JLog.i("Boa noite: hibernar" + (wake?.let { " até $it" } ?: " até um toque"))
+                onEvent(JSONObject().put("type", "transcription").put("text", text).put("heard", heard).put("local", "hibernar"))
+                onEvent(JSONObject().put("type", "response").put("text", speech).put("response_type", "action_done")
+                    .put("confirms", true).put("continue_conversation", false).put("hibernate", true)
+                    .put("hibernate_until", wake?.atZone(java.time.ZoneId.systemDefault())?.toInstant()?.toEpochMilli() ?: 0L))
+                val url = try { HaDirectBackend.speakOn(socket, 8, backend.pipelineId, speech) } catch (e: Exception) { null }
                 if (url != null) onEvent(JSONObject().put("type", "audio").put("url", url))
                 return
             }

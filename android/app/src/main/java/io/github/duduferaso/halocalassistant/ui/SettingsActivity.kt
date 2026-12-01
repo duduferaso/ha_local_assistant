@@ -93,6 +93,10 @@ class SettingsActivity : Activity() {
     private lateinit var swLists: Switch
     private lateinit var swQuietNight: Switch
     private var nightVolume = 35
+    private lateinit var swGoodNight: Switch
+    private lateinit var swHibWake: Switch
+    private var hibHour = 6
+    private var hibMinute = 0
     private lateinit var sensorsField: EditText
     private var reminderLead = 0
     private var nightStart = 23
@@ -182,6 +186,7 @@ class SettingsActivity : Activity() {
             "Informações na tela" to "Tela",
             "Planta da casa" to "Tela",
             "Modo noite" to "Tela",
+            "Boa noite: hibernar" to "Tela",
             "Tela e terminal" to "Tela",
             "Diagnóstico" to "Sistema",
             "Pacote de configuração" to "Sistema",
@@ -607,6 +612,16 @@ class SettingsActivity : Activity() {
         note("Vale para as respostas e o bipe nos horários acima (nunca mais alto que o volume normal). " +
             "O toque de timer e de alarme continua no volume normal.")
 
+        section("Boa noite: hibernar")
+        swGoodNight = switch("“Hey Tony, boa noite” faz o app hibernar", prefs.goodNightSleep)
+        note("Hibernando, o microfone fica desligado (gasta menos e não ativa sozinho) e a tela vai ao mínimo. " +
+            "Para acordar antes, toque e segure no rosto. Timers e alarmes que você pediu continuam tocando.")
+        swHibWake = switch("Acordar sozinho", prefs.hibernateWake)
+        hibHour = prefs.hibernateWakeHour
+        hibMinute = prefs.hibernateWakeMinute
+        slider("Acordar às (hora)", 0, 23, 1, hibHour.coerceIn(0, 23), { v -> "${v}h" }) { hibHour = it }
+        slider("Minutos", 0, 45, 15, (hibMinute / 15 * 15).coerceIn(0, 45), { v -> "%02d".format(v) }) { hibMinute = it }
+
         section("Tela e terminal")
         swScreenOn = switch("Manter tela ligada", prefs.keepScreenOn)
         swDim = switch("Brilho mínimo (modo noturno)", prefs.dimScreen)
@@ -759,6 +774,10 @@ class SettingsActivity : Activity() {
         prefs.speakAtNight = swSpeakNight.isChecked
         prefs.quietAtNight = swQuietNight.isChecked
         prefs.nightVolume = nightVolume
+        prefs.goodNightSleep = swGoodNight.isChecked
+        prefs.hibernateWake = swHibWake.isChecked
+        prefs.hibernateWakeHour = hibHour
+        prefs.hibernateWakeMinute = hibMinute
         packageManager.setComponentEnabledSetting(homeAlias,
             if (swHome.isChecked) PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
