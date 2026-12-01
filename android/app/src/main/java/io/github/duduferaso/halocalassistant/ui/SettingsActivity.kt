@@ -33,6 +33,7 @@ import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import io.github.duduferaso.halocalassistant.audio.AudioPlayer
+import io.github.duduferaso.halocalassistant.commands.DevMode as DM
 import io.github.duduferaso.halocalassistant.domain.ConnectionState
 import io.github.duduferaso.halocalassistant.domain.JLog
 import io.github.duduferaso.halocalassistant.domain.StateBus
@@ -115,6 +116,11 @@ class SettingsActivity : Activity() {
     private lateinit var swLists: Switch
     private lateinit var swQuietNight: Switch
     private var nightVolume = 35
+    private lateinit var swDev: Switch
+    private var devProvedor = "maquina"
+    private lateinit var devEndereco: EditText
+    private lateinit var devModelo: EditText
+    private lateinit var devChave: EditText
     private lateinit var swGoodNight: Switch
     private lateinit var swHibWake: Switch
     private var hibHour = 6
@@ -887,6 +893,69 @@ class SettingsActivity : Activity() {
             else "Agora: este app está ativo.")
         }
 
+        section("Modo desenvolvedor")
+        swDev = switch("Modo desenvolvedor (rosto de terminal e IA para programar)", prefs.devMode)
+        note("Também por voz: “Hey Tony, modo desenvolvedor” e “sai do modo desenvolvedor”. No modo, os comandos da casa " +
+            "continuam valendo; perguntas e pedidos de código vão para a IA, e “anota uma issue: …” guarda a issue para o GitHub.")
+        devProvedor = prefs.devIaProvedor
+        val btProv = button("Conectar a: " + DM.Ia(devProvedor).nome) {}
+        devEndereco = field("Endereço", prefs.devIaEndereco, "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        devModelo = field("Modelo", prefs.devIaModelo, "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        devChave = field("Chave", "", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        val provInfo = note("")
+        fun mostrarProvedor() {
+            val temChave = prefs.devIaChave.isNotEmpty() && devProvedor == prefs.devIaProvedor
+            btProv.text = "Conectar a: " + DM.Ia(devProvedor).nome
+            when (devProvedor) {
+                DM.MAQUINA -> {
+                    devEndereco.hint = "ip-do-computador:8787"
+                    devModelo.hint = "não precisa"
+                    devChave.hint = if (temChave) "•••••• salva (deixe vazio para manter)" else "chave de pareamento que a ponte mostra"
+                    provInfo.text = "No seu computador, na pasta do projeto: python3 tools/ponte-dev/ponte.py --pasta . " +
+                        "(acrescente --nivel edicao para deixar editar arquivos). A ponte mostra o endereço e a chave de pareamento. " +
+                        "Ela usa o Claude Code já logado ali, com a sua assinatura, sem chave de API e sem custo extra."
+                }
+                DM.ANTHROPIC -> {
+                    devEndereco.hint = "vazio = https://api.anthropic.com/v1"
+                    devModelo.hint = "ex.: claude-haiku-5-5"
+                    devChave.hint = if (temChave) "•••••• salva (deixe vazio para manter)" else "chave de API (sk-ant-…)"
+                    provInfo.text = "Atenção: chave de API é cobrada à parte da assinatura do Claude, por uso. " +
+                        "Não enxerga o seu projeto: só conversa."
+                }
+                else -> {
+                    devEndereco.hint = "vazio = OpenAI; Ollama: http://ip:11434/v1"
+                    devModelo.hint = "ex.: llama3.2 (Ollama)"
+                    devChave.hint = if (temChave) "•••••• salva (deixe vazio para manter)" else "vazio para Ollama na rede de casa"
+                    provInfo.text = "Ollama na rede de casa é de graça. Serviços na nuvem cobram pela chave. Só conversa: não enxerga o projeto."
+                }
+            }
+        }
+        btProv.setOnClickListener {
+            val ids = listOf(DM.MAQUINA, DM.OPENAI, DM.ANTHROPIC)
+            AlertDialog.Builder(this).setTitle("Conectar a")
+                .setItems(ids.map { DM.Ia(it).nome }.toTypedArray()) { _, i -> devProvedor = ids[i]; mostrarProvedor() }
+                .show()
+        }
+        mostrarProvedor()
+        note("A chave fica cifrada neste celular. O que você fala no modo desenvolvedor vai para o destino escolhido.")
+        val devTeste = note("", busca = "")
+        button("Testar a conexão") {
+            save()
+            val ia = prefs.devIa()
+            devTeste.text = "Testando…"
+            Thread {
+                val r = try {
+                    val c = io.github.duduferaso.halocalassistant.network.AiClient(ia)
+                    if (!ia.configurada) "Falta preencher " + (if (ia.provedor == DM.MAQUINA) "o endereço e a chave de pareamento." else "o modelo e a chave.")
+                    else if (ia.provedor == DM.MAQUINA) c.saude()
+                    else "Respondeu: " + (c.conversar(DM.sistema(), emptyList(), "Responda só com a palavra ok.").texto ?: "")
+                } catch (t: Throwable) { "Falhou: " + (t.message ?: t.javaClass.simpleName) }
+                handler.post { if (!isFinishing) devTeste.text = r }
+            }.start()
+        }
+        val nIssues = DM.decodeIssues(prefs.devIssues).size
+        button("Issues ditadas ($nIssues)") { mostrarIssues() }
+
         section("Diagnóstico")
         diag = note("", busca = "estado nível do microfone última ativação")
         micBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100 }
@@ -986,6 +1055,11 @@ class SettingsActivity : Activity() {
         prefs.speakAtNight = swSpeakNight.isChecked
         prefs.quietAtNight = swQuietNight.isChecked
         prefs.nightVolume = nightVolume
+        prefs.devMode = swDev.isChecked
+        prefs.devIaProvedor = devProvedor
+        prefs.devIaEndereco = devEndereco.text.toString()
+        prefs.devIaModelo = devModelo.text.toString()
+        devChave.text.toString().trim().let { if (it == "-") prefs.devIaChave = "" else if (it.isNotEmpty()) prefs.devIaChave = it }
         prefs.goodNightSleep = swGoodNight.isChecked
         prefs.hibernateWake = swHibWake.isChecked
         prefs.hibernateWakeHour = hibHour
@@ -1002,6 +1076,36 @@ class SettingsActivity : Activity() {
         }
         JLog.i("Configurações salvas")
         Toast.makeText(this, "Configurações salvas", Toast.LENGTH_SHORT).show()
+    }
+
+    /** Issues ditadas no modo desenvolvedor: abrir no GitHub (formulário preenchido), compartilhar ou apagar. */
+    private fun mostrarIssues() {
+        val lista = DM.decodeIssues(prefs.devIssues)
+        if (lista.isEmpty()) {
+            AlertDialog.Builder(this).setMessage("Nenhuma issue ainda. No modo desenvolvedor, diga “Hey Tony, anota uma issue: …”.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        AlertDialog.Builder(this).setTitle("Issues ditadas")
+            .setItems(lista.map { it.titulo }.toTypedArray()) { _, i ->
+                val issue = lista[i]
+                AlertDialog.Builder(this).setTitle(issue.titulo).setMessage(issue.corpo)
+                    .setPositiveButton("Abrir no GitHub") { _, _ ->
+                        val repo = prefs.updateRepo.ifBlank { Prefs.DEFAULT_REPO }
+                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(DM.urlIssue(repo, issue)))) }
+                        catch (e: Exception) { Toast.makeText(this, "Não achei um navegador neste celular. Use Compartilhar.", Toast.LENGTH_LONG).show() }
+                    }
+                    .setNeutralButton("Compartilhar") { _, _ ->
+                        val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                            .putExtra(Intent.EXTRA_SUBJECT, issue.titulo).putExtra(Intent.EXTRA_TEXT, issue.titulo + "\n\n" + issue.corpo)
+                        try { startActivity(Intent.createChooser(send, "Compartilhar a issue")) } catch (e: Exception) { JLog.w("Compartilhar", e) }
+                    }
+                    .setNegativeButton("Apagar") { _, _ ->
+                        prefs.devIssues = DM.encodeIssues(DM.decodeIssues(prefs.devIssues).filterIndexed { k, _ -> k != i })
+                        Toast.makeText(this, "Issue apagada", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+            }.show()
     }
 
     private fun testConnection() {

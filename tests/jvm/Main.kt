@@ -1,3 +1,4 @@
+import io.github.duduferaso.halocalassistant.commands.DevMode as DM
 import io.github.duduferaso.halocalassistant.domain.ConnectionState
 import io.github.duduferaso.halocalassistant.network.HaDirectBackend
 import org.json.JSONObject
@@ -225,5 +226,69 @@ fun main() {
     stt(base, "Jarvis, boa noite.")
     val h3 = session(soToque, 2).first { it.optString("type") == "response" }
     ok(h3.optBoolean("hibernate") && h3.optLong("hibernate_until") == 0L && h3.optString("text").contains("toque"), "sem acordar sozinho: só com toque")
+
+    // ---- 9. Modo desenvolvedor: troca por voz, perguntas para a ponte (Claude Code falso), issue ditada
+    val ponteUrl = System.getenv("PONTE_URL") ?: ""
+    val ponteChave = System.getenv("PONTE_CHAVE") ?: ""
+    ok(ponteUrl.isNotEmpty() && ponteChave.isNotEmpty(), "ponte de teste no ar ($ponteUrl)")
+    DM.Memoria.limpar()
+    val iaMaq = DM.Ia(DM.MAQUINA, ponteUrl, "", ponteChave)
+    fun resp(ev: List<JSONObject>) = ev.first { it.optString("type") == "response" }
+    fun local(ev: List<JSONObject>) = ev.firstOrNull { it.optString("type") == "transcription" }?.optString("local").orEmpty()
+    val devDesl = HaDirectBackend(base, "HA_FAKE", "", wakeNames = wake, dev = DM.Ajuste(false, iaMaq))
+    stt(base, "Jarvis, modo desenvolvedor.")
+    val d1 = resp(session(devDesl, 2))
+    ok(d1.has("dev_mode") && d1.optBoolean("dev_mode") && d1.optString("text").contains("Claude Code"), "entra no modo desenvolvedor por voz: ${d1.optString("text")}")
+    ok(!d1.optBoolean("confirms"), "trocar de modo não confirma a chamada (reforço)")
+    val devLig = HaDirectBackend(base, "HA_FAKE", "", wakeNames = wake, dev = DM.Ajuste(true, iaMaq, "dono/repo"))
+    stt(base, "Jarvis, por que o detector não me ouviu?")
+    val e9 = session(devLig, 2)
+    ok(local(e9) == "IA" && resp(e9).optString("text").contains("por que o detector não me ouviu"), "pergunta vai para o Claude Code da máquina")
+    ok(resp(e9).optString("text").contains("chave_api=nao") && resp(e9).optString("text").contains("modo=dontAsk"), "sem chave de API e só leitura")
+    ok(e9.any { it.optString("type") == "audio" }, "resposta falada com a voz do HA")
+    stt(base, "Jarvis, e como eu testo isso?")
+    ok(resp(session(devLig, 2)).optString("text").contains("sessao=sessao-abc-123"), "segunda pergunta continua a mesma conversa")
+    stt(base, "Jarvis, refatora o corretor de texto.")
+    ok(local(session(devLig, 2)) == "IA", "ordem que a casa não entende vai para a IA, não para o HA")
+    stt(base, "Jarvis, como eu ligo a luz da sala pela API?")
+    val antes = mockState(base)
+    val e10 = session(devLig, 2)
+    ok(local(e10) == "IA" && mockState(base) == antes, "pergunta técnica sobre luz não acende a luz")
+    stt(base, "Jarvis, liga a luz da sala.")
+    ok(resp(session(devLig, 2)).optBoolean("confirms"), "no modo desenvolvedor a casa continua funcionando")
+    var guardada: DM.Issue? = null
+    DM.onIssue = { guardada = it }
+    stt(base, "Jarvis, anota uma issue: o alarme não para quando eu chamo.")
+    val e11 = session(devLig, 3)
+    ok(local(e11) == "issue" && resp(e11).optString("text").startsWith("Anotei a issue"), "issue ditada: ${resp(e11).optString("text")}")
+    ok(guardada != null && guardada!!.corpo.contains("o alarme não para quando eu chamo"), "issue guardada com o relato")
+    guardada = null
+    stt(base, "Jarvis, abre uma issue.")
+    val e12 = resp(session(devLig, 2))
+    ok(e12.optBoolean("continue_conversation") && e12.optString("text").startsWith("Pode falar"), "issue sem texto: pede o relato e reabre o microfone")
+    stt(base, "Jarvis, o bipe toca duas vezes.")
+    session(devLig, 3)
+    ok(guardada?.titulo?.startsWith("O bipe toca duas vezes") == true, "a fala seguinte vira a issue: ${guardada?.titulo}")
+    stt(base, "Jarvis, roda os testes, isso demora.")
+    val e13 = resp(session(devLig, 2))
+    val tid = e13.optString("dev_tarefa")
+    ok(tid.isNotEmpty() && e13.optString("text").startsWith("Deixa comigo"), "tarefa demorada: avisa e manda o id para o serviço")
+    var pronta: String? = null
+    for (k in 0 until 40) {
+        val r = io.github.duduferaso.halocalassistant.network.AiClient(iaMaq).tarefa(tid)
+        if (r.texto != null) { pronta = r.texto; break }
+        Thread.sleep(200)
+    }
+    ok(pronta?.contains("isso demora") == true, "a tarefa termina e o resultado chega pelo id")
+    stt(base, "Jarvis, sai do modo desenvolvedor.")
+    val d2 = resp(session(devLig, 2))
+    ok(d2.has("dev_mode") && !d2.optBoolean("dev_mode") && DM.Memoria.sessao == null, "sai do modo e esquece a conversa")
+    val devSemIa = HaDirectBackend(base, "HA_FAKE", "", wakeNames = wake, dev = DM.Ajuste(true, DM.Ia()))
+    stt(base, "Jarvis, refatora o corretor de texto.")
+    ok(local(session(devSemIa, 2)) != "IA", "sem IA configurada, o que sobra vai para o HA como sempre")
+    val devChaveErrada = HaDirectBackend(base, "HA_FAKE", "", wakeNames = wake, dev = DM.Ajuste(true, DM.Ia(DM.MAQUINA, ponteUrl, "", "chave-errada-123456")))
+    stt(base, "Jarvis, por que o detector não me ouviu?")
+    ok(resp(session(devChaveErrada, 2)).optString("text").contains("pareamento"), "chave de pareamento errada: diz o que houve")
+    DM.onIssue = null
     println("TODOS OS TESTES PASSARAM")
 }

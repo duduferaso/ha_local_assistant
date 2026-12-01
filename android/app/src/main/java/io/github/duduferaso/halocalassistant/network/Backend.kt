@@ -45,7 +45,8 @@ object Backends {
             shoppingList = prefs.shoppingList,
             tasksList = prefs.tasksList,
             floorMap = prefs.floorMap,
-            hibernate = prefs.hibernateAjuste()
+            hibernate = prefs.hibernateAjuste(),
+            dev = prefs.devAjuste()
         )
         else JarvisApi(prefs)
 }

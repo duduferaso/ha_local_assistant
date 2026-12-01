@@ -297,6 +297,7 @@ class JarvisForegroundService : Service() {
         HomeMonitor.onAnnouncement = { text -> main.post { announce(text) } }
         HomeMonitor.start(this)
         setupLearning()
+        setupDevMode()
         Timers.restore(prefs.timers)
         Timers.onChange = { prefs.timers = Timers.encode() }
         main.post(timerLoop)
@@ -363,6 +364,7 @@ class JarvisForegroundService : Service() {
     override fun onDestroy() {
         JLog.i("Serviço encerrado")
         HomeMonitor.onAnnouncement = null
+        io.github.duduferaso.halocalassistant.commands.DevMode.onIssue = null
         HomeMonitor.stop()
         main.removeCallbacksAndMessages(null)
         session?.cancel()
@@ -749,6 +751,12 @@ class JarvisForegroundService : Service() {
                         responseType = ev.optString("response_type")
                         confirms = ev.optBoolean("confirms", false)
                         if (ev.optBoolean("hibernate", false)) { hibernateAfter = true; hibernateUntil = ev.optLong("hibernate_until", 0L) }
+                        // modo desenvolvedor: troca por voz (o rosto muda no próximo estado) e tarefa demorada na máquina
+                        if (ev.has("dev_mode")) {
+                            prefs.devMode = ev.optBoolean("dev_mode")
+                            JLog.i("Modo desenvolvedor " + (if (prefs.devMode) "ligado" else "desligado") + " por voz")
+                        }
+                        ev.optString("dev_tarefa").takeIf { it.isNotEmpty() }?.let { followDevTask(it) }
                         continueConversation = ev.optBoolean("continue_conversation", false)
                     }
                     "audio" -> audioUrl = ev.optString("url")
@@ -934,6 +942,49 @@ class JarvisForegroundService : Service() {
             else if (s != null) speakHa(s) { main.postDelayed({ goIdle() }, 1200) }
             else main.postDelayed({ goIdle() }, 3000)
         }
+    }
+
+    // ------------------------------------------------------------------ modo desenvolvedor
+
+    private fun setupDevMode() {
+        val dm = io.github.duduferaso.halocalassistant.commands.DevMode
+        val versao = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
+        dm.appInfo = "Home Control $versao · Android ${android.os.Build.VERSION.RELEASE} · ${android.os.Build.MODEL}"
+        dm.onIssue = { issue ->
+            synchronized(this) { prefs.devIssues = dm.encodeIssues(dm.guardar(dm.decodeIssues(prefs.devIssues), issue)) }
+        }
+    }
+
+    /**
+     * A ponte disse que o Claude Code ainda está trabalhando: pergunta de tempos em tempos e fala o
+     * resultado quando chegar (como um aviso pedido: fala mesmo no modo noite, não em pausa total).
+     */
+    private fun followDevTask(id: String) {
+        val ia = prefs.devIa()
+        Thread {
+            try {
+                val fim = System.currentTimeMillis() + 31 * 60_000L
+                var falhasRede = 0
+                var fala: String? = null
+                while (fala == null && System.currentTimeMillis() < fim) {
+                    Thread.sleep(8000)
+                    fala = try {
+                        io.github.duduferaso.halocalassistant.network.AiClient(ia).tarefa(id).texto
+                            ?.let { io.github.duduferaso.halocalassistant.commands.DevMode.falaTarefaPronta(it) }
+                    } catch (e: io.github.duduferaso.halocalassistant.network.AiClient.Falha) {
+                        "A tarefa no computador não deu certo: " + (e.message ?: "erro") + "."
+                    } catch (e: Exception) {
+                        if (++falhasRede >= 8) "Perdi o contato com o seu computador; confira a tarefa por lá." else null
+                    }
+                }
+                val texto = fala ?: "A tarefa no computador passou de 30 minutos; confira por lá."
+                JLog.i("Tarefa do modo desenvolvedor $id: ${texto.take(120)}")
+                if (prefs.pausedForOther) return@Thread
+                main.post { announce(texto, requested = true) }
+            } catch (t: Throwable) {
+                JLog.w("Tarefa do modo desenvolvedor", t)
+            }
+        }.start()
     }
 
     // ------------------------------------------------------------------ avisos e lembretes

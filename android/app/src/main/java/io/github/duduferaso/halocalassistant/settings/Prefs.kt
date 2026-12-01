@@ -250,6 +250,28 @@ class Prefs(context: Context) {
     fun hibernateAjuste() = io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste(
         goodNightSleep, hibernateWake, hibernateWakeHour, hibernateWakeMinute)
     /** Hibernando agora (sobrevive a reinício do celular). */
+    // ---- modo desenvolvedor (a chave da IA fica cifrada, como o token)
+    var devMode: Boolean
+        get() = sp.getBoolean("dev_mode", false)
+        set(v) = sp.edit().putBoolean("dev_mode", v).apply()
+    var devIaProvedor: String
+        get() = sp.getString("dev_ia_provedor", "openai") ?: "openai"
+        set(v) = sp.edit().putString("dev_ia_provedor", v).apply()
+    var devIaEndereco: String
+        get() = sp.getString("dev_ia_endereco", "") ?: ""
+        set(v) = sp.edit().putString("dev_ia_endereco", v.trim()).apply()
+    var devIaModelo: String
+        get() = sp.getString("dev_ia_modelo", "") ?: ""
+        set(v) = sp.edit().putString("dev_ia_modelo", v.trim()).apply()
+    var devIaChave: String
+        get() = secure.get("dev_ia_chave")
+        set(v) = secure.put("dev_ia_chave", v.trim())
+    var devIssues: String
+        get() = sp.getString("dev_issues", "[]") ?: "[]"
+        set(v) = sp.edit().putString("dev_issues", v).apply()
+    fun devIa() = io.github.duduferaso.halocalassistant.commands.DevMode.Ia(devIaProvedor, devIaEndereco, devIaModelo, devIaChave)
+    fun devAjuste() = io.github.duduferaso.halocalassistant.commands.DevMode.Ajuste(devMode, devIa(), updateRepo)
+
     var hibernating: Boolean
         get() = sp.getBoolean("hibernating", false)
         set(v) = sp.edit().putBoolean("hibernating", v).apply()

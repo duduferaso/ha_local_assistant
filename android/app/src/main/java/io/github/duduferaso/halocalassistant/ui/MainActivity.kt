@@ -250,6 +250,7 @@ class MainActivity : Activity(), StateBus.Listener, HomeModel.Listener {
             if (prefs.pausedForOther) JarvisForegroundService.send(this, JarvisForegroundService.ACTION_RESUME_TOTAL)
         }
         face.reduceMotion = prefs.reduceMotion
+        face.devMode = prefs.devMode
         awakeUntil = System.currentTimeMillis() + 60_000
         StateBus.addListener(this)
         HomeModel.addListener(this)
@@ -481,6 +482,7 @@ class MainActivity : Activity(), StateBus.Listener, HomeModel.Listener {
             // "boa noite": tela no mínimo na hora (não espera o minuto de tela acesa da conversa)
             if (st == AssistantState.SLEEPING && prefs.hibernating) { awakeUntil = 0L; refreshNight() }
         }
+        face.devMode = prefs.devMode   // "Hey Tony, modo desenvolvedor" troca o rosto sem reabrir a tela
         stateLabel.text = st.label.uppercase(pt)
         stateLabel.setTextColor(if (st == AssistantState.ERROR) amber else cyan)
         val t = StateBus.transcript

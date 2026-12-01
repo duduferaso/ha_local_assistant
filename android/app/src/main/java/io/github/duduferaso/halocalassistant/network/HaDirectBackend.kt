@@ -1,6 +1,7 @@
 package io.github.duduferaso.halocalassistant.network
 
 import io.github.duduferaso.halocalassistant.calendar.CalendarAssistant
+import io.github.duduferaso.halocalassistant.commands.DevMode
 import io.github.duduferaso.halocalassistant.commands.LightCommands
 import io.github.duduferaso.halocalassistant.commands.Timers
 import io.github.duduferaso.halocalassistant.domain.ConnectionState
@@ -50,7 +51,10 @@ class HaDirectBackend(
     internal val floorMap: String = "",
     /** "Hey Tony, boa noite": hibernar e quando acordar. */
     internal val hibernate: io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste =
-        io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste()
+        io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste(),
+    /** Modo desenvolvedor: ligado, IA configurada no celular e repositório das issues. */
+    internal val dev: DevMode.Ajuste =
+        DevMode.Ajuste()
 ) : Backend {
 
     internal val base = baseUrl.trimEnd('/')
@@ -344,6 +348,35 @@ private class HaSession(private val backend: HaDirectBackend, private val sttOnl
                 return
             }
 
+            // "Hey Tony, modo desenvolvedor" / "sai do modo desenvolvedor": o serviço troca o rosto e a personalidade
+            val pedidoDev = if (text.isNotBlank()) DevMode.pedido(text) else null
+            if (pedidoDev != null) {
+                val entrar = pedidoDev == DevMode.Pedido.ENTRAR
+                if (!entrar) DevMode.Memoria.limpar()
+                val speech = when {
+                    entrar && backend.dev.ativo -> "O modo desenvolvedor já está ligado."
+                    entrar -> DevMode.falaEntrar(backend.dev.ia)
+                    !backend.dev.ativo -> "O modo desenvolvedor já está desligado."
+                    else -> DevMode.falaSair()
+                }
+                JLog.i("Modo desenvolvedor: " + (if (entrar) "ligar" else "desligar"))
+                onEvent(JSONObject().put("type", "transcription").put("text", text).put("heard", heard)
+                    .put("local", if (entrar) "modo desenvolvedor" else "modo normal"))
+                // sem "confirms": trocar de modo não é prova de que a chamada era de verdade (reforço)
+                onEvent(JSONObject().put("type", "response").put("text", speech).put("response_type", "action_done")
+                    .put("continue_conversation", false).put("dev_mode", entrar))
+                val url = try { HaDirectBackend.speakOn(socket, 8, backend.pipelineId, speech) } catch (e: Exception) { null }
+                if (url != null) onEvent(JSONObject().put("type", "audio").put("url", url))
+                return
+            }
+
+            // Modo desenvolvedor: issue ditada vem antes dos comandos da casa
+            if (backend.dev.ativo && text.isNotBlank()) {
+                DevMode.Memoria.recentes(System.currentTimeMillis())   // a memória vence sozinha depois de 10 min
+                val ditado = if (DevMode.Memoria.esperandoIssue) text else DevMode.issue(text)
+                if (ditado != null) { handleIssue(socket, ditado, heard, onEvent); return }
+            }
+
             // "Hey Tony, boa noite": hiberna (o serviço desliga o microfone depois de falar a resposta)
             if (backend.hibernate.ligado && text.isNotBlank() && io.github.duduferaso.halocalassistant.commands.Hibernate.isGoodNight(text)) {
                 val wake = io.github.duduferaso.halocalassistant.commands.Hibernate.nextWake(java.time.LocalDateTime.now(), backend.hibernate)
@@ -481,6 +514,10 @@ private class HaSession(private val backend: HaDirectBackend, private val sttOnl
                 }
             }
 
+            // Modo desenvolvedor: pergunta (depois de timers, listas, tempo e agenda) vai para a IA sem passar
+            // pelo corretor e pelas luzes: "como eu ligo a luz pela API?" não pode acender a luz
+            if (backend.dev.ativo && backend.dev.ia.configurada && DevMode.pergunta(text)) { askAi(socket, text, heard, onEvent); return }
+
             val spoken = text
             // aprendido: essa frase só funcionou corrigida antes → vai direto corrigida
             io.github.duduferaso.halocalassistant.commands.Learning.lookup(backend.learnedFixes, spoken)?.let {
@@ -502,6 +539,9 @@ private class HaSession(private val backend: HaDirectBackend, private val sttOnl
             // Luzes: resolvidas no próprio app (treino primeiro, depois a frase); o resto vai para a casa.
             if (backend.localLights && handleLight(socket, spoken, text, heard, onEvent)) return
 
+            // Modo desenvolvedor: o que sobrou vai para a IA (com o texto como foi falado, sem a correção da casa)
+            if (backend.dev.ativo && backend.dev.ia.configurada) { askAi(socket, spoken, heard, onEvent); return }
+
             onEvent(JSONObject().put("type", "transcription").put("text", text).put("heard", heard))
 
             // ---- Etapa 3: texto → comando → resposta falada
@@ -522,6 +562,71 @@ private class HaSession(private val backend: HaDirectBackend, private val sttOnl
         } finally {
             socket.close()
         }
+    }
+
+    /** Pergunta à IA do modo desenvolvedor e fala a resposta com a voz do Home Assistant. */
+    private fun askAi(socket: MiniWebSocket, text: String, heard: String, onEvent: (JSONObject) -> Unit) {
+        onEvent(JSONObject().put("type", "transcription").put("text", text).put("heard", heard).put("local", "IA"))
+        val agora = System.currentTimeMillis()
+        val ia = backend.dev.ia
+        val maquina = ia.provedor == DevMode.MAQUINA
+        var tarefa: String? = null
+        val speech = try {
+            val r = AiClient(ia).conversar(if (maquina) DevMode.personalidadeMaquina() else DevMode.sistema(),
+                if (maquina) emptyList() else DevMode.Memoria.recentes(agora), text,
+                sessao = if (maquina) { DevMode.Memoria.recentes(agora); DevMode.Memoria.sessao } else null)
+            if (r.sessao != null) DevMode.Memoria.sessao = r.sessao
+            if (r.texto != null) {
+                DevMode.Memoria.adicionar(text, r.texto, agora)
+                DevMode.paraFala(r.texto)
+            } else {
+                tarefa = r.tarefa
+                DevMode.Memoria.tocar(agora)
+                DevMode.falaTrabalhando()
+            }
+        } catch (e: Exception) {
+            JLog.w("IA do modo desenvolvedor", e)
+            "Não consegui falar com " + (if (maquina) "a sua máquina" else "a IA") + ": " +
+                (e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName) + "."
+        }
+        JLog.i("IA: “$text” → “${speech.take(120)}”" + (tarefa?.let { " (tarefa $it)" } ?: ""))
+        val resp = JSONObject().put("type", "response").put("text", speech).put("response_type", "query_answer")
+            .put("continue_conversation", tarefa == null && DevMode.continua(speech))
+        if (tarefa != null) resp.put("dev_tarefa", tarefa)
+        onEvent(resp)
+        val url = try { HaDirectBackend.speakOn(socket, 8, backend.pipelineId, speech) } catch (e: Exception) { null }
+        if (url != null) onEvent(JSONObject().put("type", "audio").put("url", url))
+    }
+
+    /** "Anota uma issue: …": a IA (se houver) dá título e formato; o serviço guarda para abrir no GitHub. */
+    private fun handleIssue(socket: MiniWebSocket, ditado: String, heard: String, onEvent: (JSONObject) -> Unit) {
+        val agora = System.currentTimeMillis()
+        var continua = false
+        val speech = when {
+            DevMode.Memoria.esperandoIssue && DevMode.cancelar(ditado) -> { DevMode.Memoria.esperandoIssue = false; "Tudo bem, sem issue." }
+            ditado.isBlank() -> {
+                DevMode.Memoria.esperandoIssue = true
+                DevMode.Memoria.tocar(agora)
+                continua = true
+                DevMode.falaPedirIssue()
+            }
+            else -> {
+                DevMode.Memoria.esperandoIssue = false
+                // formatar a issue é rápido: se a máquina não responder em 25 s, vai como foi ditada
+                val resposta = if (!backend.dev.ia.configurada) null else try {
+                    AiClient(backend.dev.ia).conversar(DevMode.SISTEMA_ISSUE, emptyList(), DevMode.promptIssue(ditado), maxTokens = 700, esperaS = 25).texto
+                } catch (e: Exception) { JLog.w("IA não formatou a issue; vai como foi ditada", e); null }
+                val issue = DevMode.montarIssue(ditado, resposta, agora)
+                try { DevMode.onIssue?.invoke(issue) } catch (e: Exception) { JLog.w("Não guardei a issue", e) }
+                JLog.i("Issue ditada: ${issue.titulo}")
+                DevMode.falaIssue(issue.titulo)
+            }
+        }
+        onEvent(JSONObject().put("type", "transcription").put("text", ditado).put("heard", heard).put("local", "issue"))
+        onEvent(JSONObject().put("type", "response").put("text", speech).put("response_type", "query_answer")
+            .put("continue_conversation", continua))
+        val url = try { HaDirectBackend.speakOn(socket, 8, backend.pipelineId, speech) } catch (e: Exception) { null }
+        if (url != null) onEvent(JSONObject().put("type", "audio").put("url", url))
     }
 
     /** A última [runList] mudou alguma lista? */
