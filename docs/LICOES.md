@@ -32,6 +32,7 @@ O Home Control nasceu do Jarvis Home, que passou por mais de 50 versões numa ca
 | **Afirmei que o repouso segurava o microfone** e não segurava | Conclusão tirada sem ler o código | Regra: antes de afirmar como algo funciona, conferir no código ou num teste e citar onde |
 | Publicação **sem conferir** se o celular enxerga a versão | — | Depois de publicar, conferir `versao.json` ou o Release pela API, como o app faz |
 | **Dados da casa** num repositório público (planta, exemplos de voz) | O repositório antigo nasceu privado na prática e virou público | `tools/checar_privacidade.sh` no CI e no gancho de push; `.privacidade-local` para nomes da família |
+| A checagem de privacidade local **não olhava arquivos novos** (a ponte entrou com um IP 10.x e só o CI pegou) | `git ls-files` lista só o que já é rastreado | O script inclui `git ls-files --others --exclude-standard`; `tests/privacidade/test_privacidade.sh` cria um arquivo novo com IP e exige que seja barrado |
 
 ## Ainda sem teste automático
 

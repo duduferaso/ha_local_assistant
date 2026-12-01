@@ -16,7 +16,7 @@ PASSOU=0
 SUITES_RUINS=()
 
 COMMON=$(ls $A/commands/*.kt $A/calendar/*.kt)
-COMMON="$COMMON $A/network/TextCorrector.kt $A/network/CommandMatcher.kt $A/network/MiniWebSocket.kt \
+COMMON="$COMMON $A/network/TextCorrector.kt $A/network/AiClient.kt $A/network/CommandMatcher.kt $A/network/MiniWebSocket.kt \
  $A/home/Forecast.kt $A/home/FloorPlan.kt $A/home/Planta.kt $A/home/PlantaEditor.kt $A/home/HomeParser.kt $A/home/HomeApi.kt \
  $A/settings/PacoteConfig.kt $A/settings/MenuConfig.kt $A/domain/AssistantState.kt $A/wakeword/PersonalDetector.kt \
  $A/audio/VoiceActivityDetector.kt tests/jvm/OrgJson.kt tests/jvm/JLogStub.kt tests/jvm/PlantaTeste.kt"
@@ -56,6 +56,12 @@ python3 tests/jvm_update/server.py "$PORTA" & SRV=$!
 sleep 0.5
 conta "jvm_update" "$(java -cp "$OUT/upd.jar" UpdaterTestKt "http://127.0.0.1:$PORTA" 2>&1)"
 kill $SRV 2>/dev/null
+
+echo "== checagem de privacidade"
+conta "privacidade" "$(bash tests/privacidade/test_privacidade.sh 2>&1)"
+
+echo "== ponte do modo desenvolvedor"
+conta "ponte" "$(python3 tests/ponte/test_ponte.py 2>&1)"
 
 echo "== integração com o HA falso"
 if python3 -c "import aiohttp" 2>/dev/null; then

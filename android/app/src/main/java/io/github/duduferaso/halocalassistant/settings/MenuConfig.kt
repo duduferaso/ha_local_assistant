@@ -50,6 +50,8 @@ object MenuConfig {
         Secao("Atualizações", "sistema", "atualizar versao update nova github instalar"),
         Secao("Pacote de configuração", "sistema", "backup copia exportar importar restaurar outro celular arquivo"),
         Secao("Jarvis Home (app antigo)", "sistema", "jarvis antigo trocar pausa transicao"),
+        Secao("Modo desenvolvedor", "sistema", "desenvolvedor dev programar programacao codigo ia claude code ponte maquina computador " +
+            "openai ollama anthropic chave api issue github terminal"),
         Secao("Diagnóstico", "sistema", "logs erro falha problema microfone nivel alto falante teste bateria xiaomi miui ultimos comandos")
     )
 

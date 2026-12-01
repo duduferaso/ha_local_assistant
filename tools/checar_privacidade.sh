@@ -14,7 +14,8 @@ if [ "${1:-}" = "--instalar" ]; then
   echo "Gancho instalado: a checagem roda antes de cada push."; exit 0
 fi
 
-ARQS=$( (git ls-files; git diff --cached --name-only --diff-filter=AM) 2>/dev/null | sort -u | while read -r f; do [ -f "$f" ] && echo "$f"; done)
+# rastreados + preparados + novos ainda não rastreados (um arquivo novo escapou assim uma vez: ver docs/LICOES.md)
+ARQS=$( (git ls-files; git diff --cached --name-only --diff-filter=AM; git ls-files --others --exclude-standard) 2>/dev/null | sort -u | while read -r f; do [ -f "$f" ] && echo "$f"; done)
 [ -z "$ARQS" ] && ARQS=$(find . -type f -not -path './.git/*' -not -path './.ferramentas/*' -not -path './android/build/*' | sed 's#^\./##')
 ACHOU=0
 avisa() { echo "✗ $1"; ACHOU=1; }

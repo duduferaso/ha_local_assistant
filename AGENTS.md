@@ -40,7 +40,7 @@ Pontos que importam (cada um tem teste):
 - **Detector pessoal** (`wakeword/`): não há exemplos de fábrica. Sem treino, o detector fica parado e a tela pede o treino ou a importação de um pacote. A decisão fica em `WakeMatch.decide` (pura). Trechos maiores que 1,9 s também são comparados pelo fim (`SegmentEnd`). O limiar automático do treino fica 0,03 abaixo da fala/TV mais parecida e **no máximo 0,20**.
 - **Reforço** (exemplos aprendidos no uso, até 10, 15% mais exigentes): só aprende quando a resposta traz `confirms` = true (luz acionada de verdade ou `action_done` do HA). Conversa nunca pode virar exemplo.
 - **Frase única × abre o microfone:** "frase de ativação + comando" de uma vez manda o áudio da chamada junto; com pausa, só o que vem depois do bipe. Nunca mande chamada + pausa + comando juntos (o Whisper devolve só a chamada).
-- **Sessão** (`network/HaDirectBackend`): STT → tira a chamada do texto (`TextCorrector.stripWakeWord`) → descarta alucinações do Whisper → desfazer → boa noite (hibernar) → timers → treino → listas → previsão → agenda → correções aprendidas → corretor → luzes → agente do HA.
+- **Sessão** (`network/HaDirectBackend`): STT → tira a chamada do texto (`TextCorrector.stripWakeWord`) → descarta alucinações do Whisper → desfazer → modo desenvolvedor (entrar/sair, issue ditada) → boa noite (hibernar) → timers → treino → listas → previsão → agenda → (modo desenvolvedor: pergunta vai para a IA) → correções aprendidas → corretor → luzes → agente do HA (no modo desenvolvedor com IA, a IA no lugar dele).
 - **Luzes:** comando sempre `turn_on`/`turn_off` explícito, nunca `toggle`. A regra do que é luz fica só em `LightCommands.isLight`; a normalização de texto, só em `TextCorrector.normalize`. "Só o nome da luz" e treino sem verbo invertem o estado atual.
 - **Planta** (`home/Planta`, `home/FloorPlan`, `home/PlantaStore`): vem do `planta.json` de cada casa; sem planta, a tela mostra só o personagem. As paredes saem dos cômodos (`Planta.paredes`).
 - **Editor da planta** (`home/PlantaEditor` puro + `ui/PlantaEditorActivity`/`PlantaEditorView`): cômodos numa grade de 0,5 m (mover, redimensionar pelos cantos, "estender" para cômodo em L), portas com um toque na parede, "sem parede com…" (integrados), pontos de luz arrastáveis e desfazer. Renomear mantém o id do cômodo, para as luzes escolhidas continuarem valendo. Ao salvar, desloca tudo para começar em 0, 0 e descarta portas soltas.
@@ -48,6 +48,7 @@ Pontos que importam (cada um tem teste):
 - **Convivência com o Jarvis Home** durante a transição: pausa total (`Prefs.pausedForOther`) e broadcasts `io.github.duduferaso.halocalassistant.PAUSAR` / `br.com.jarvishome.PAUSAR`.
 - **Alarme:** o toque se cala 3,5 s quando alguém fala (`AlarmHold`), para a chamada ser reconhecida por cima do bipe.
 - **Configurações** (`settings/MenuConfig`, puro): menu de categorias, página por categoria e busca em tudo. Seção nova na tela entra também no `MenuConfig` (o teste `jvm_config` confere os dois lados).
+- **Modo desenvolvedor** (`commands/DevMode` puro, `network/AiClient`, `tools/ponte-dev/ponte.py`): rosto de terminal e personalidade de programador; a IA padrão é o Claude Code da máquina de quem programa, pela ponte (sem chave de API, com a assinatura da pessoa; a ponte nunca toca em credenciais e tira `ANTHROPIC_API_KEY` do ambiente). Permissão decidida na ponte (leitura ou edição), nunca pelo celular. Detalhes em [`docs/modo-desenvolvedor.md`](docs/modo-desenvolvedor.md).
 - **Boa noite** (`commands/Hibernate`): "Hey Tony, boa noite" (só a despedida, sem outro comando) responde, e o serviço hiberna depois de falar: repouso (microfone desligado), tela no mínimo (`ScreenRules`, `hibernating`), acorda no horário configurado (`Prefs.hibernateWakeAt`, conferido no `timerLoop`) ou com toque.
 
 ## Mapa do código
@@ -59,8 +60,8 @@ Pontos que importam (cada um tem teste):
 | `service/` | `JarvisForegroundService` (microfone, estados IDLE → LISTENING → BUSY → RESPONDING, sessões, falas, timers, reforço), `WorkoutCoach`, `AlarmBeeper`, `BootReceiver`, `PauseReceiver` |
 | `wakeword/` | `PersonalWakeWord` + `PersonalStore` (exemplos em `files/personal/vozes.tpl`, aprendidos em `aprendidos.tpl`), `PersonalDetector` (log-mel + DTW, `WakeMatch`, `SegmentEnd`, `TakeTrim`, `PersonalTrainer`) |
 | `audio/` | `VoiceActivityDetector` (VAD de energia), `AudioPlayer` |
-| `network/` | `HaDirectBackend` (sessão de voz), `MiniWebSocket`, `TextCorrector`, `CommandMatcher`, `JarvisApi` (orquestrador antigo, sem uso: a remover) |
-| `commands/` | **Lógica pura, testável na JVM:** `LightCommands`, `Timers`, `AlarmHold`, `ScreenRules`, `Hibernate`, `Workout`, `Lists`, `Learning` |
+| `network/` | `HaDirectBackend` (sessão de voz), `AiClient` (IA do modo desenvolvedor), `MiniWebSocket`, `TextCorrector`, `CommandMatcher`, `JarvisApi` (orquestrador antigo, sem uso: a remover) |
+| `commands/` | **Lógica pura, testável na JVM:** `LightCommands`, `Timers`, `AlarmHold`, `ScreenRules`, `Hibernate`, `DevMode`, `Workout`, `Lists`, `Learning` |
 | `home/` | `HomeApi` (REST), `HomeParser`, `HomeModel`, `HomeMonitor`, `FloorPlan`, `Planta`, `PlantaEditor`, `PlantaStore`, `Forecast`, `LightControl` |
 | `calendar/` | `CalendarParser`, `CalendarAssistant`, `CalendarModel` |
 | `settings/` | `Prefs`, `Backup` (pacote), `PacoteConfig`, `MenuConfig` (categorias, seções e busca da tela de configurações), `Provisioning`, `SecureStore` |
@@ -87,7 +88,7 @@ Usuário **sem administrador** com token de longa duração. Só chamadas que um
 
 ## Testes
 
-`tools/dev.sh testar` roda tudo: unitários (`tests/jvm_*`), atualização (`tests/jvm_update`) e integração com um Home Assistant falso (`tests/mock_ha.py`, aiohttp: REST + WebSocket + `todo` + `get_forecasts`). A planta de teste é genérica (`tests/jvm/PlantaTeste.kt`). Os testes do detector com gravações reais (`tests/jvm_pessoal`) só rodam com `DADOS_VOZ=<pasta>`: gravações de voz nunca entram no repositório.
+`tools/dev.sh testar` roda tudo: unitários (`tests/jvm_*`), atualização (`tests/jvm_update`), a ponte do modo desenvolvedor (`tests/ponte`, com um `claude` falso) e integração com um Home Assistant falso (`tests/mock_ha.py`, aiohttp: REST + WebSocket + `todo` + `get_forecasts`). A planta de teste é genérica (`tests/jvm/PlantaTeste.kt`). Os testes do detector com gravações reais (`tests/jvm_pessoal`) só rodam com `DADOS_VOZ=<pasta>`: gravações de voz nunca entram no repositório.
 
 Todo teste imprime `PASSOU`/`FALHOU` e termina com `TODOS OS TESTES PASSARAM`.
 

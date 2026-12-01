@@ -23,15 +23,20 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Rosto do Jarvis desenhado com vetores (sem imagens estáticas por expressão).
+ * Rosto do assistente desenhado com vetores (sem imagens estáticas por expressão).
  * Cada parte (olhos, sobrancelhas, boca, efeitos) é um parâmetro que interpola
  * suavemente até o alvo definido pelo estado atual.
+ *
+ * Modo desenvolvedor ([devMode]): verde de terminal, óculos, código caindo ao fundo e o
+ * prompt ">_" piscando. A troca é suave (o parâmetro dev vai de 0 a 1).
  */
 class CharacterView(context: Context) : View(context) {
 
     var reduceMotion = false
     /** Tela com painéis de informação: rosto um pouco menor e mais alto. */
     var compact = false
+    /** Modo desenvolvedor: rosto de terminal. */
+    var devMode = false
 
     private class Param(var v: Float, private val speed: Float) {
         var target = v
@@ -57,11 +62,22 @@ class CharacterView(context: Context) : View(context) {
     private val layoutCy = Param(0.45f, 3f)
     private val layoutS = Param(0.62f, 3f)
     private val layoutW = Param(1f, 3f)
+    private val dev = Param(0f, 2.5f)
     private val params = listOf(eyeOpen, eyeScale, lookX, lookY, mouthOpen, smile, mouthTilt, happy,
-        leftEyeH, browL, browR, alert, glow, rings, think, sleep, layoutCy, layoutS, layoutW)
+        leftEyeH, browL, browR, alert, glow, rings, think, sleep, layoutCy, layoutS, layoutW, dev)
 
     private val cyan = Color.rgb(34, 229, 255)
     private val amber = Color.rgb(255, 176, 32)
+    private val terminal = Color.rgb(57, 255, 120)
+    private val codeChars = "01{}[]();=<>/*+-_#\$&|!?:.fnvalifor".toCharArray()
+    private val monoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        typeface = android.graphics.Typeface.MONOSPACE
+    }
+    /** Colunas do código que cai: posição (0..1), velocidade e semente dos caracteres. */
+    private val colY = FloatArray(16) { (Math.random()).toFloat() }
+    private val colSpeed = FloatArray(16) { (0.05 + Math.random() * 0.09).toFloat() }
+    private val colSeed = IntArray(16) { (Math.random() * 1000).toInt() }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -223,6 +239,7 @@ class CharacterView(context: Context) : View(context) {
         layoutCy.target = if (compact) 0.40f else 0.45f
         layoutS.target = if (compact) 0.50f else 0.62f
         layoutW.target = if (compact) 0.85f else 1f
+        dev.target = if (devMode) 1f else 0f
     }
 
     // ------------------------------------------------------------------ desenho
@@ -251,7 +268,10 @@ class CharacterView(context: Context) : View(context) {
         val s = min(w * layoutW.v, h * layoutS.v)
         val cx = w / 2f
         val cy = h * layoutCy.v
-        val color = mix(cyan, amber, alert.v)
+        val color = mix(mix(cyan, terminal, dev.v), amber, alert.v)
+
+        // modo desenvolvedor: código caindo ao fundo, bem apagado
+        if (dev.v > 0.02f) drawCodeRain(canvas, w, h, color)
 
         // halo de fundo bem discreto
         drawGlow(canvas, cx, cy, s * 0.75f, s * 0.75f, color, 0.07f * glow.v)
@@ -318,6 +338,24 @@ class CharacterView(context: Context) : View(context) {
             }
         }
 
+        // óculos do modo desenvolvedor (por cima dos olhos, sem tampar a expressão)
+        if (dev.v > 0.02f) {
+            stroke.color = color
+            stroke.alpha = (dev.v * 230).toInt()
+            stroke.strokeWidth = s * 0.012f
+            val gw = eyeW * 1.9f
+            val gh = fullH * 1.05f
+            for (side in intArrayOf(-1, 1)) {
+                val gx = cx + side * gap + offX
+                rect.set(gx - gw / 2f, eyeY - gh / 2f, gx + gw / 2f, eyeY + gh / 2f)
+                canvas.drawRoundRect(rect, s * 0.03f, s * 0.03f, stroke)
+            }
+            val bridgeY = eyeY - gh * 0.18f
+            canvas.drawLine(cx - gap + gw / 2f + offX, bridgeY, cx + gap - gw / 2f + offX, bridgeY, stroke)
+            canvas.drawLine(cx - gap - gw / 2f + offX, eyeY - gh * 0.25f, cx - gap - gw / 2f - s * 0.06f + offX, eyeY - gh * 0.32f, stroke)
+            canvas.drawLine(cx + gap + gw / 2f + offX, eyeY - gh * 0.25f, cx + gap + gw / 2f + s * 0.06f + offX, eyeY - gh * 0.32f, stroke)
+        }
+
         // boca
         val my = cy + s * 0.18f
         val mw = s * 0.17f
@@ -340,6 +378,15 @@ class CharacterView(context: Context) : View(context) {
             canvas.drawPath(path, stroke)
         }
 
+        // prompt ">_" piscando embaixo do rosto
+        if (dev.v > 0.02f) {
+            monoPaint.color = color
+            monoPaint.textSize = s * 0.07f
+            monoPaint.alpha = (dev.v * 220).toInt()
+            val cursor = if (reduceMotion || (time * 1.6f) % 1f < 0.6f) "_" else " "
+            canvas.drawText(">$cursor dev", cx, cy + s * 0.40f, monoPaint)
+        }
+
         // "z" do modo repouso
         if (sleep.v > 0.02f) {
             textPaint.color = color
@@ -348,6 +395,29 @@ class CharacterView(context: Context) : View(context) {
                 textPaint.textSize = s * (0.05f + frac * 0.05f)
                 textPaint.alpha = (sleep.v * sin(frac * PI.toFloat()) * 200).toInt().coerceIn(0, 255)
                 canvas.drawText("z", cx + s * (0.22f + frac * 0.12f), cy - s * (0.12f + frac * 0.22f), textPaint)
+            }
+        }
+    }
+
+    /** Colunas de caracteres descendo (paradas com "reduzir animações"). */
+    private fun drawCodeRain(canvas: Canvas, w: Float, h: Float, color: Int) {
+        val cols = colY.size
+        val step = w / cols
+        monoPaint.textSize = max(step * 0.55f, 10f)
+        val lineH = monoPaint.textSize * 1.25f
+        val rows = (h / lineH).toInt() + 2
+        val trail = 9
+        monoPaint.color = color
+        for (c in 0 until cols) {
+            if (!reduceMotion) colY[c] = (colY[c] + colSpeed[c] * 0.04f) % 1.3f
+            val headRow = (colY[c] * rows).toInt()
+            val x = step * (c + 0.5f)
+            for (k in 0 until trail) {
+                val row = headRow - k
+                if (row < 0 || row >= rows) continue
+                val idx = (colSeed[c] + row * 7 + (if (reduceMotion) 0 else (time * 2).toInt() * (k % 3))) % codeChars.size
+                monoPaint.alpha = (dev.v * (if (k == 0) 0.32f else 0.20f * (1f - k / trail.toFloat())) * 255).toInt().coerceIn(0, 255)
+                canvas.drawText(codeChars[idx].toString(), x, row * lineH, monoPaint)
             }
         }
     }
