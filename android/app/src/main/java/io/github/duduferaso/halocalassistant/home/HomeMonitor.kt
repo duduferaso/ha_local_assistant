@@ -45,7 +45,7 @@ object HomeMonitor {
         appContext = context.applicationContext
         val p = Prefs(context)
         prefs = p
-        if (!p.directMode || !p.isConfigured) {
+        if (!p.directMode || !p.haConfigured || !io.github.duduferaso.halocalassistant.commands.Perfil.usaCasa(p.perfil)) {
             HomeModel.clear()
             return
         }

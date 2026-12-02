@@ -250,6 +250,12 @@ class Prefs(context: Context) {
     fun hibernateAjuste() = io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste(
         goodNightSleep, hibernateWake, hibernateWakeHour, hibernateWakeMinute)
     /** Hibernando agora (sobrevive a reinício do celular). */
+    // ---- perfil de uso (commands/Perfil): casa, ia ou casa_ia
+    var perfil: String
+        get() = sp.getString("perfil", io.github.duduferaso.halocalassistant.commands.Perfil.PADRAO)
+            ?: io.github.duduferaso.halocalassistant.commands.Perfil.PADRAO
+        set(v) = sp.edit().putString("perfil", v).apply()
+
     // ---- detector de fala (Silero): cada modelo tem o seu treino (wakeword/DetectorFala)
     var detectorFala: String
         get() = sp.getString("detector_fala", io.github.duduferaso.halocalassistant.wakeword.DetectorFala.V4)
@@ -280,7 +286,9 @@ class Prefs(context: Context) {
         get() = sp.getString("dev_issues", "[]") ?: "[]"
         set(v) = sp.edit().putString("dev_issues", v).apply()
     fun devIa() = io.github.duduferaso.halocalassistant.commands.DevMode.Ia(devIaProvedor, devIaEndereco, devIaModelo, devIaChave)
-    fun devAjuste() = io.github.duduferaso.halocalassistant.commands.DevMode.Ajuste(devMode, devIa(), updateRepo)
+    fun devAjuste() = io.github.duduferaso.halocalassistant.commands.DevMode.Ajuste(
+        io.github.duduferaso.halocalassistant.commands.Perfil.devAtivo(perfil, devMode), devIa(), updateRepo,
+        perfil, io.github.duduferaso.halocalassistant.commands.Perfil.trocaPorVoz(perfil))
 
     var hibernating: Boolean
         get() = sp.getBoolean("hibernating", false)
@@ -315,7 +323,14 @@ class Prefs(context: Context) {
         get() = sp.getInt("reminder_lead", 0)
         set(v) = sp.edit().putInt("reminder_lead", v.coerceIn(0, 60)).apply()
 
-    val isConfigured: Boolean get() = serverUrl.isNotEmpty() && token.isNotEmpty()
+    /** Endereço e token do Home Assistant preenchidos. */
+    val haConfigured: Boolean get() = serverUrl.isNotEmpty() && token.isNotEmpty()
+
+    /** O assistente tem o que precisa para o perfil escolhido (HA, ou a ponte no perfil IA). */
+    val isConfigured: Boolean get() = io.github.duduferaso.halocalassistant.commands.Perfil.falta(perfil, haConfigured, ponteConfigurada) == null
+
+    /** A ponte do computador está preenchida (perfil IA: transcrição e IA vêm dela). */
+    val ponteConfigurada: Boolean get() = devIa().let { it.provedor == io.github.duduferaso.halocalassistant.commands.DevMode.MAQUINA && it.configurada }
 
 
     companion object {

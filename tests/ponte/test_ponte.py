@@ -119,6 +119,46 @@ def main():
     ok(c == 429, "10 chaves erradas em 1 minuto: pausa (429)")
     s2.shutdown()
 
+    # ---- transcrição (perfil IA, sem Home Assistant)
+    p3 = ponte.Ponte(str(AQUI), "leitura", "chave-de-teste-1234567890", str(AQUI / "claude_falso.py"),
+                     transcritor=lambda pcm: f"recebi {len(pcm)} bytes", transcricao="falso")
+    s3 = ThreadingHTTPServer(("127.0.0.1", 0), ponte.criar_handler(p3))
+    threading.Thread(target=s3.serve_forever, daemon=True).start()
+    base3 = f"http://127.0.0.1:{s3.server_address[1]}"
+    pcm = b"\x01\x00" * 16000
+    c, o = pedir(base3 + "/transcrever", "POST", bruto=pcm)
+    ok(c == 200 and o["texto"] == "recebi 32000 bytes", "transcreve o áudio inteiro")
+    c, o = pedir(base3 + "/transcrever", "POST", bruto=pcm, chave="errada")
+    ok(c == 401, "transcrição também exige a chave")
+    c, o = pedir(base3 + "/transcrever", "POST", bruto=b"\x01\x00\x02")
+    ok(c == 400, "áudio fora do formato (bytes ímpares): 400")
+    try:
+        c, o = pedir(base3 + "/transcrever", "POST", bruto=b"\x00" * (ponte.MAX_AUDIO + 2))
+    except urllib.error.URLError:
+        c = 400   # a ponte recusa sem ler os 2 MB e fecha a conexão: também é recusa
+    ok(c == 400, "áudio grande demais: recusado")
+    c, o = pedir(base3 + "/saude")
+    ok(o.get("transcricao") == "falso", "saúde diz qual transcrição a ponte tem")
+    s3.shutdown()
+    p4, s4, base4 = subir()
+    c, o = pedir(base4 + "/transcrever", "POST", bruto=pcm)
+    ok(c == 501 and "transcrição" in o["erro"], "sem Whisper instalado: 501 com a explicação")
+    c, o = pedir(base4 + "/saude")
+    ok(o.get("transcricao") == "", "saúde sem transcrição")
+    s4.shutdown()
+    with tempfile.TemporaryDirectory() as d:
+        arq = Path(d) / "t.txt"; arq.write_text("Hey Tony, roda os testes.", encoding="utf-8")
+        f, desc = ponte.transcritor_falso(str(arq))
+        ok(f(b"") == "Hey Tony, roda os testes." and desc.startswith("falso"), "transcritor falso dos testes lê o arquivo")
+    try:
+        import faster_whisper  # noqa: F401
+        tem = True
+    except ImportError:
+        tem = False
+    if not tem:
+        f, desc = ponte.transcritor_whisper("tiny")
+        ok(f is None and "pip install faster-whisper" in desc, "sem faster-whisper: diz como instalar")
+
     # ---- chave de pareamento
     with tempfile.TemporaryDirectory() as d:
         arq = Path(d) / "sub" / "chave"

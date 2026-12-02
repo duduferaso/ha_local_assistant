@@ -13,6 +13,10 @@ Níveis de permissão (decididos aqui, nunca pelo celular):
     leitura (padrão)  o Claude Code lê o projeto e roda só comandos de leitura (--permission-mode dontAsk)
     edicao            também edita arquivos (--permission-mode acceptEdits); outros comandos continuam negados
 
+Perfil IA do Home Control (sem Home Assistant): a ponte também transcreve a fala com o Whisper deste
+computador. Para isso, instale uma vez:  pip install faster-whisper   (modelo padrão: small; --whisper base
+para um computador mais fraco). Sem ele, a ponte funciona para o perfil Casa + IA, que usa o Whisper do HA.
+
 Segurança: a ponte escuta na rede de casa e exige a chave de pareamento em todo pedido. Não abra a
 porta para a internet. A chave fica em ~/.config/home-control-ponte/chave (fora do repositório).
 
@@ -35,6 +39,7 @@ from pathlib import Path
 
 VERSAO = "1"
 MAX_CORPO = 16 * 1024
+MAX_AUDIO = 2 * 1024 * 1024         # ~65 s de PCM 16 bits a 16 kHz
 MAX_TEXTO = 4000
 TEMPO_MAX_TAREFA = 30 * 60          # segundos: depois disso a tarefa é encerrada
 GUARDAR_TAREFAS = 60 * 60           # segundos: tarefas prontas somem depois de 1 h
@@ -121,6 +126,31 @@ def ler_saida(codigo, saida, erro):
     return "erro", msg[:400], sessao
 
 
+def transcritor_whisper(modelo):
+    """Transcrição com faster-whisper (se instalado). Devolve (função, descrição) ou (None, motivo)."""
+    try:
+        from faster_whisper import WhisperModel
+        import numpy as np
+    except ImportError:
+        return None, "faster-whisper não instalado (pip install faster-whisper)"
+    m = WhisperModel(modelo, device="cpu", compute_type="int8")
+    trava = threading.Lock()
+
+    def transcrever(pcm):
+        a = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+        with trava:   # um áudio por vez no mesmo modelo
+            segs, _ = m.transcribe(a, language="pt", beam_size=1, vad_filter=False, initial_prompt="Hey Tony.")
+            return " ".join(s.text.strip() for s in segs).strip()
+    return transcrever, f"faster-whisper {modelo}"
+
+
+def transcritor_falso(arquivo):
+    """Só para testes: devolve o texto que estiver no arquivo (como o Whisper falso do HA de teste)."""
+    def transcrever(pcm):
+        return Path(arquivo).read_text(encoding="utf-8").strip()
+    return transcrever, "falso (testes)"
+
+
 class Tarefa:
     def __init__(self, texto):
         self.id = uuid.uuid4().hex[:12]
@@ -142,13 +172,16 @@ class Tarefa:
 
 
 class Ponte:
-    def __init__(self, pasta, nivel, chave, claude="claude", usar_chave_api=False, espera_max=50):
+    def __init__(self, pasta, nivel, chave, claude="claude", usar_chave_api=False, espera_max=50,
+                 transcritor=None, transcricao="sem transcrição"):
         self.pasta = str(Path(pasta).expanduser().resolve())
         self.nivel = nivel
         self.chave = chave
         self.claude = claude
         self.usar_chave_api = usar_chave_api
         self.espera_max = espera_max
+        self.transcritor = transcritor
+        self.transcricao = transcricao
         self.tarefas = {}
         self.trava = threading.Lock()
         self.falhas = []            # horários de chaves erradas (freio contra adivinhação)
@@ -245,6 +278,7 @@ def criar_handler(ponte):
             if self.path == "/saude":
                 self.responder(200, {"ok": True, "versao": VERSAO, "projeto": Path(ponte.pasta).name,
                                      "nivel": ponte.nivel, "claude": ponte.versao_claude(),
+                                     "transcricao": ponte.transcricao if ponte.transcritor else "",
                                      "chave_api_no_ambiente": "ANTHROPIC_API_KEY" in os.environ and not ponte.usar_chave_api})
             elif self.path.startswith("/tarefa/"):
                 t = ponte.tarefas.get(self.path[len("/tarefa/"):])
@@ -257,6 +291,9 @@ def criar_handler(ponte):
 
         def do_POST(self):
             if not self.checar():
+                return
+            if self.path == "/transcrever":
+                self.transcrever()
                 return
             if self.path != "/perguntar":
                 self.responder(404, {"erro": "caminho desconhecido"})
@@ -294,6 +331,28 @@ def criar_handler(ponte):
             t.pronta.wait(espera)
             self.responder(200, t.json())
 
+        def transcrever(self):
+            """Perfil IA: PCM 16 bits, 16 kHz, mono → {"texto": "..."} (o áudio não é guardado)."""
+            if ponte.transcritor is None:
+                self.responder(501, {"erro": "a ponte não tem transcrição: " + ponte.transcricao})
+                return
+            try:
+                tamanho = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                tamanho = 0
+            if tamanho <= 0 or tamanho > MAX_AUDIO or tamanho % 2:
+                self.responder(400, {"erro": "áudio vazio, grande demais ou fora do formato (PCM 16 bits)"})
+                return
+            pcm = self.rfile.read(tamanho)
+            t0 = time.time()
+            try:
+                texto = ponte.transcritor(pcm)
+            except Exception as e:  # noqa: BLE001
+                self.responder(500, {"erro": f"falha na transcrição: {e}"})
+                return
+            print(f"[ponte] transcrição de {tamanho / 32000:.1f} s em {time.time() - t0:.1f} s", flush=True)
+            self.responder(200, {"texto": texto})
+
     return Handler
 
 
@@ -306,6 +365,9 @@ def main(argv=None):
     ap.add_argument("--claude", default="claude", help="comando do Claude Code (padrão: claude)")
     ap.add_argument("--espera-max", type=int, default=50,
                     help="segundos que um pedido espera a resposta antes de virar tarefa (padrão: 50)")
+    ap.add_argument("--whisper", default="small", help="modelo do Whisper para o perfil IA (tiny, base, small, medium…; padrão: small)")
+    ap.add_argument("--sem-transcricao", action="store_true", help="não carrega o Whisper (só o perfil Casa + IA)")
+    ap.add_argument("--texto-falso", help=argparse.SUPPRESS)
     ap.add_argument("--chave-arquivo", default=str(caminho_chave()), help=argparse.SUPPRESS)
     ap.add_argument("--nova-chave", action="store_true", help="troca a chave de pareamento")
     ap.add_argument("--usar-chave-api", action="store_true",
@@ -317,11 +379,22 @@ def main(argv=None):
     if shutil.which(a.claude) is None and not Path(a.claude).exists():
         print(f"Aviso: não achei o comando '{a.claude}'. Instale o Claude Code e faça login antes de usar.", flush=True)
     chave = carregar_chave(a.chave_arquivo, a.nova_chave)
-    ponte = Ponte(a.pasta, a.nivel, chave, a.claude, a.usar_chave_api, max(0, a.espera_max))
+    if a.texto_falso:
+        transcritor, transcricao = transcritor_falso(a.texto_falso)
+    elif a.sem_transcricao:
+        transcritor, transcricao = None, "desligada (--sem-transcricao)"
+    else:
+        print(f"Carregando o Whisper ({a.whisper})…", flush=True)
+        try:
+            transcritor, transcricao = transcritor_whisper(a.whisper)
+        except Exception as e:  # noqa: BLE001 - modelo que não baixa não pode impedir o resto da ponte
+            transcritor, transcricao = None, f"o Whisper não carregou: {e}"
+    ponte = Ponte(a.pasta, a.nivel, chave, a.claude, a.usar_chave_api, max(0, a.espera_max), transcritor, transcricao)
     servidor = ThreadingHTTPServer((a.endereco, a.porta), criar_handler(ponte))
 
     print("Ponte do modo desenvolvedor do Home Control", flush=True)
     print(f"  Projeto: {ponte.pasta}  (nível: {a.nivel})")
+    print(f"  Transcrição (perfil IA): {transcricao if transcritor else 'não — ' + transcricao}")
     ips = ips_locais() or ["<ip-desta-máquina>"]
     print("  No Home Control: Configurações → Sistema → Modo desenvolvedor → Máquina do desenvolvedor")
     for ip in ips:

@@ -29,7 +29,10 @@ interface Session {
 
 object Backends {
     fun create(prefs: Prefs): Backend =
-        if (prefs.directMode) HaDirectBackend(
+        // perfil IA: sem Home Assistant; a ponte do computador transcreve e o Claude Code responde
+        if (prefs.perfil == io.github.duduferaso.halocalassistant.commands.Perfil.IA) PonteBackend(
+            prefs.devIa(), wakeNames = WakeWords.names(prefs), hibernate = prefs.hibernateAjuste())
+        else if (prefs.directMode) HaDirectBackend(
             prefs.serverUrl, prefs.token, prefs.pipelineId,
             wakeNames = WakeWords.names(prefs),
             extraVocabulary = prefs.extraVocabulary.lines().map { it.trim() }.filter { it.length >= 3 },

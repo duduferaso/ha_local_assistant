@@ -16,7 +16,7 @@ object MenuConfig {
     class Secao(val titulo: String, val categoria: String, val sinonimos: String = "")
 
     val CATEGORIAS = listOf(
-        Categoria("conexao", "Conexão", "Home Assistant, token e teste de conexão", "⌂"),
+        Categoria("conexao", "Conexão", "Perfil (casa, IA ou os dois), Home Assistant e token", "⌂"),
         Categoria("voz", "Voz", "“Hey Tony”, treino de voz, volume e aprendizado", "◉"),
         Categoria("funcoes", "Funções", "Luzes, listas, agenda, avisos e treino físico", "✦"),
         Categoria("tela", "Tela", "Tela inicial, noite, hibernar e o aparelho", "▣"),
@@ -25,6 +25,7 @@ object MenuConfig {
 
     /** Na ordem em que aparecem em cada página. */
     val SECOES = listOf(
+        Secao("Perfil de uso", "conexao", "perfil uso casa ia programar programacao desenvolvedor sem home assistant dois assistentes celular"),
         Secao("Home Assistant", "conexao", "endereco ip url servidor rede token senha chave acesso pipeline assistente testar conexao"),
         Secao("Avançado", "conexao", "orquestrador terminal porta 8765 direto"),
 

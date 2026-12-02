@@ -289,6 +289,48 @@ fun main() {
     val devChaveErrada = HaDirectBackend(base, "HA_FAKE", "", wakeNames = wake, dev = DM.Ajuste(true, DM.Ia(DM.MAQUINA, ponteUrl, "", "chave-errada-123456")))
     stt(base, "Jarvis, por que o detector não me ouviu?")
     ok(resp(session(devChaveErrada, 2)).optString("text").contains("pareamento"), "chave de pareamento errada: diz o que houve")
+    // perfil Casa: "modo desenvolvedor" não troca, explica onde muda
+    val devCasa = HaDirectBackend(base, "HA_FAKE", "", wakeNames = wake, dev = DM.Ajuste(false, iaMaq, perfil = "casa", trocaPorVoz = false))
+    stt(base, "Jarvis, modo desenvolvedor.")
+    val pc = session(devCasa, 2)
+    ok(local(pc) == "perfil" && !resp(pc).has("dev_mode") && resp(pc).optString("text").contains("Perfil"), "perfil Casa: não entra no modo por voz e diz onde mudar")
+
+    // ---- 10. Perfil IA (sem Home Assistant): a ponte transcreve (Whisper falso) e o Claude Code responde
+    val textoFalso = java.io.File(System.getenv("PONTE_TEXTO") ?: "")
+    fun falar(t: String) = textoFalso.writeText(t)
+    val pb = io.github.duduferaso.halocalassistant.network.PonteBackend(iaMaq, wakeNames = wake)
+    fun sessaoPonte(audio: Int = 32000): List<JSONObject> {
+        val s = pb.newSession(); s.push(ByteArray(audio)); s.finish()
+        val ev = ArrayList<JSONObject>(); s.run { ev.add(it) }; return ev
+    }
+    fun erroDe(ev: List<JSONObject>) = ev.firstOrNull { it.optString("type") == "error" }?.optString("code").orEmpty()
+    ok(pb.health() == ConnectionState.CONNECTED, "perfil IA: a ponte responde")
+    ok(io.github.duduferaso.halocalassistant.network.PonteBackend(DM.Ia()).health() == ConnectionState.NOT_CONFIGURED, "perfil IA sem ponte: não configurado")
+    DM.Memoria.limpar()
+    falar("Jarvis, por que o detector não me ouviu?")
+    val p1 = sessaoPonte()
+    ok(local(p1) == "IA" && resp(p1).optString("text").contains("por que o detector não me ouviu"), "perfil IA: transcreve na ponte e pergunta ao Claude Code")
+    ok(p1.none { it.optString("type") == "audio" }, "perfil IA: sem áudio do HA (o app fala com a voz do Android)")
+    falar("Jarvis, timer de 7 minutos.")
+    val p2 = sessaoPonte()
+    ok(local(p2) == "timer" && resp(p2).optString("response_type") == "action_done", "perfil IA: timers continuam (são do app)")
+    falar("Jarvis, modo desenvolvedor.")
+    ok(local(sessaoPonte()) == "perfil", "perfil IA: “modo desenvolvedor” explica que este celular já é o de programar")
+    var guardadaIa: DM.Issue? = null
+    DM.onIssue = { guardadaIa = it }
+    falar("Jarvis, anota uma issue: a ponte caiu de noite.")
+    ok(local(sessaoPonte()) == "issue" && guardadaIa != null, "perfil IA: issue ditada")
+    falar("Jarvis, boa noite.")
+    ok(resp(sessaoPonte()).optBoolean("hibernate"), "perfil IA: boa noite hiberna")
+    falar("Obrigado.")
+    ok(erroDe(sessaoPonte()) == "only-wake-word", "perfil IA: alucinação do Whisper é descartada")
+    falar("Jarvis.")
+    ok(erroDe(sessaoPonte()) == "only-wake-word", "perfil IA: só a chamada reabre o microfone")
+    ok(erroDe(sessaoPonte(200)) == "stt-no-text-recognized", "perfil IA: áudio curto demais nem vai para a ponte")
+    val pbErrada = io.github.duduferaso.halocalassistant.network.PonteBackend(DM.Ia(DM.MAQUINA, ponteUrl, "", "chave-errada-123456"), wakeNames = wake)
+    val pe = pbErrada.newSession().also { it.push(ByteArray(32000)); it.finish() }
+    val evErr = ArrayList<JSONObject>(); pe.run { evErr.add(it) }
+    ok(erroDe(evErr) == "stt-failed" && evErr.any { it.optString("message").contains("pareamento") }, "perfil IA: chave errada diz o que houve")
     DM.onIssue = null
     println("TODOS OS TESTES PASSARAM")
 }
