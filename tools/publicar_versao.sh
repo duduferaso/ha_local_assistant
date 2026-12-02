@@ -35,15 +35,17 @@ if [ "${CANAL:-release}" = "branch" ]; then
   W="$(mktemp -d)"
   git -C "$W" init -q -b atualizacoes
   cp "$APK_LOCAL" "$W/$NOME"
-  python3 - "$W" "$NOME" "$VERSION_NAME" "$VERSION_CODE" "$NOTAS" <<'PY'
+  python3 - "$W" "$NOME" "$VERSION_NAME" "$VERSION_CODE" "$NOTAS" "$COMMIT" <<'PY'
 import hashlib, json, os, sys
-w, name, vn, vc, notes = sys.argv[1:]
+w, name, vn, vc, notes, commit = sys.argv[1:]
 p = os.path.join(w, name)
-json.dump({"versionCode": int(vc), "versionName": vn, "notes": notes, "apk": name,
+json.dump({"versionCode": int(vc), "versionName": vn, "notes": notes, "apk": name, "commit": commit,
            "size": os.path.getsize(p), "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest()},
           open(os.path.join(w, "versao.json"), "w"), ensure_ascii=False, indent=2)
 PY
   printf '# Atualizações do Home Control\n\nSó a última versão. Gerada por `tools/publicar_versao.sh` (CANAL=branch, sem token).\n' > "$W/README.md"
+  # a Action que transforma esta versão num Release (página de download e canal oficial do app)
+  mkdir -p "$W/.github/workflows" && cp tools/release/release.yml "$W/.github/workflows/release.yml"
   git -C "$W" add -A
   git -C "$W" -c user.name="${GIT_AUTHOR_NAME:-Home Control}" -c user.email="${GIT_AUTHOR_EMAIL:-noreply@users.noreply.github.com}" commit -q -m "Versão $VERSION_NAME ($VERSION_CODE), commit ${COMMIT:0:7}"
   git -C "$W" push -q --force "https://github.com/$REPO" atualizacoes:atualizacoes

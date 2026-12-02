@@ -35,6 +35,13 @@ fun main(args: Array<String>) {
     val data = File.createTempFile("ref", ".bin"); data.writeBytes(ByteArray(200000) { (it % 256).toByte() }.also { for (i in 199936 until 200000) it[i] = 0 })
     val sha = Updater.sha256(data)
     val m = Updater.parseManifest(JSONObject("""{"versionCode":13,"versionName":"1.7.1","notes":"teste","apk":"HomeControl-1.7.1-13.apk","size":200000,"sha256":"$sha"}"""), "$base/download")
+    // Release e branch: fica a mais nova (um Release que ficou para trás não esconde a versão da branch)
+    val rel12 = Updater.parse(JSONObject("""{"tag_name":"v1.7.0","body":"","assets":[{"name":"HomeControl-1.7.0-12.apk","url":"a","browser_download_url":"b","size":5}]}"""))
+    val br13 = Updater.parseManifest(JSONObject("""{"versionCode":13,"versionName":"1.7.1","apk":"HomeControl-1.7.1-13.apk","sha256":"x","size":5}"""), base)
+    val br12 = Updater.parseManifest(JSONObject("""{"versionCode":12,"versionName":"1.7.0","apk":"HomeControl-1.7.0-12.apk","sha256":"x","size":5}"""), base)
+    ok(Updater.maisNova(rel12, br13)?.versionCode == 13, "branch mais nova que o Release: fica a da branch")
+    ok(Updater.maisNova(rel12, br12) === rel12, "empate: fica o Release (canal oficial)")
+    ok(Updater.maisNova(null, br13) === br13 && Updater.maisNova(rel12, null) === rel12 && Updater.maisNova(null, null) == null, "só um dos dois, ou nenhum")
     ok(m != null && m.versionCode == 13 && m.downloadUrl == "$base/download/HomeControl-1.7.1-13.apk", "lê o versao.json da branch")
     ok(Updater.parseManifest(JSONObject("""{"versionCode":13,"apk":"outro.apk"}"""), base) == null, "recusa versao.json com nome de APK estranho")
     f.delete(); Updater.download(m!!, "", f) { }
