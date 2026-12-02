@@ -6,6 +6,9 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Ver
 
 Primeiro lançamento aberto: o Jarvis Home 1.16 virando Home Control.
 
+### Corrigido
+- Microfone aberto com o assistente desligado: um toque simples no rosto religava o assistente de vez. Agora só "toque e segure" (ou a chave) liga. Com "Ativar por voz" desligado, o microfone fica fechado e só abre ao tocar no rosto.
+
 ### Adicionado
 - Perfis de uso (Configurações → Conexão → Perfil): Casa, IA para programar ou Casa + IA. No perfil IA o app funciona sem Home Assistant: a ponte do computador transcreve com o Whisper (`pip install faster-whisper`) e o Claude Code responde, com a voz do Android. Dá para ter um celular para a casa e outro para programar.
 - Seletor do detector de fala em Configurações → Voz: Silero v4 (o de sempre) ou v6 (melhor com barulho e com menos risco de ativar sozinho), cada um com o seu treino, limiar e aprendizado. Trocar não apaga nada; se o v6 não carregar no aparelho, o app volta para o v4. O pacote de configuração leva o treino dos dois.

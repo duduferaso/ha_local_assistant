@@ -639,8 +639,8 @@ class SettingsActivity : Activity() {
         note("Desligue “Conectar direto” apenas se usar o orquestrador opcional (porta 8765). O normal é deixar ligado.")
 
         section("Chamada: “Hey Tony”")
-        swEnabled = switch("Assistente ativo (desligado = microfone fechado)", prefs.assistantEnabled)
-        swWake = switch("Ativar por voz", prefs.wakeWordEnabled)
+        swEnabled = switch("Assistente ativo (desligado = microfone fechado; para ligar, toque e segure no rosto)", prefs.assistantEnabled)
+        swWake = switch("Ativar por voz (desligado: o microfone só abre ao tocar no rosto)", prefs.wakeWordEnabled)
         val DF = io.github.duduferaso.halocalassistant.wakeword.DetectorFala
         val modeloAtivo = PersonalStore.ativo(this)
         val btDetector = button("Detector de fala: " + DF.resumo(modeloAtivo, PersonalStore.load(this, modeloAtivo).templates.size)) {}

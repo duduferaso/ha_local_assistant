@@ -355,7 +355,8 @@ class JarvisForegroundService : Service() {
         if (mode == Mode.SLEEPING) {
             StateBus.setState(AssistantState.SLEEPING, sleepMessage())
         } else if (!running && !paused) {
-            startAudio()
+            // sem "Ativar por voz", o microfone só abre quando alguém toca no rosto
+            if (micPrecisa()) startAudio()
             goIdle()
         }
         return START_STICKY
@@ -389,8 +390,12 @@ class JarvisForegroundService : Service() {
     private fun requestListen() {
         when (mode) {
             Mode.SLEEPING -> {
-                setSleeping(false)
-                manualTrigger = true
+                // desligado é desligado: um toque simples não liga o assistente nem abre o microfone
+                // (antes religava de vez; para ligar: toque e segure no rosto, ou a chave nas configurações)
+                JLog.i("Toque com o assistente desligado: ignorado")
+                StateBus.setState(AssistantState.SLEEPING,
+                    io.github.duduferaso.halocalassistant.commands.Microfone.toqueDormindo(prefs.hibernating, prefs.pausedForOther))
+                main.postDelayed({ if (mode == Mode.SLEEPING) StateBus.setState(AssistantState.SLEEPING, sleepMessage()) }, 4000)
             }
             Mode.IDLE -> manualTrigger = true
             Mode.BUSY -> if (StateBus.state == AssistantState.SPEAKING) {
@@ -454,7 +459,7 @@ class JarvisForegroundService : Service() {
             }
             prefs.assistantEnabled = true
             if (mode == Mode.SLEEPING) mode = Mode.IDLE
-            startAudio()
+            if (micPrecisa()) startAudio()
             goIdle()
             JLog.i("Assistente ativo")
         }
@@ -472,6 +477,11 @@ class JarvisForegroundService : Service() {
     }
 
     // ------------------------------------------------------------------ áudio
+
+    /** O microfone precisa estar aberto agora? (commands/Microfone) */
+    private fun micPrecisa() = io.github.duduferaso.halocalassistant.commands.Microfone.precisa(
+        ouvirPorVoz = prefs.wakeWordEnabled, pedidoManual = manualTrigger, ocioso = mode == Mode.IDLE,
+        dormindo = mode == Mode.SLEEPING, pausado = paused)
 
     private fun hasMicPermission() =
         checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -1055,6 +1065,10 @@ class JarvisForegroundService : Service() {
     private fun goIdle() {
         if (mode == Mode.SLEEPING || mode == Mode.LISTENING) return
         mode = Mode.IDLE
+        // sem "Ativar por voz", fecha o microfone ao terminar o comando (no fio principal: o stopAudio espera o fio do áudio)
+        if (running && !micPrecisa()) main.post {
+            if (running && mode == Mode.IDLE && !micPrecisa()) { stopAudio(); JLog.i("Microfone fechado: ativar por voz está desligado") }
+        }
         main.postDelayed({
             if (mode == Mode.IDLE && pendingAnnouncements.isNotEmpty()) pendingAnnouncements.removeFirst().let { announce(it.first, it.second) }
         }, 1200)
