@@ -1059,7 +1059,8 @@ class JarvisForegroundService : Service() {
             if (mode == Mode.IDLE && pendingAnnouncements.isNotEmpty()) pendingAnnouncements.removeFirst().let { announce(it.first, it.second) }
         }, 1200)
         val hint = when {
-            !prefs.isConfigured -> "Toque na engrenagem para configurar"
+            !prefs.isConfigured -> io.github.duduferaso.halocalassistant.commands.Perfil.falta(prefs.perfil, prefs.haConfigured, prefs.ponteConfigurada)
+                ?: "Toque na engrenagem para configurar"
             !running -> "Microfone desligado"
             wakeOk -> "Diga “" + PersonalStore.PHRASE + "” para começar"
             else -> "Toque no rosto para falar"

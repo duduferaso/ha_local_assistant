@@ -591,7 +591,35 @@ class SettingsActivity : Activity() {
         note("O app baixa a versão nova e o Android pergunta “Instalar?”. Configurações, token e treino de voz continuam. " +
             "Na primeira vez o Android pede para permitir instalar a partir do Home Control.")
 
+        section("Perfil de uso")
+        val P = io.github.duduferaso.halocalassistant.commands.Perfil
+        val perfilAtual = P.info(prefs.perfil)
+        val btPerfil = button("Este celular é: " + perfilAtual.nome) {}
+        btPerfil.setOnClickListener {
+            AlertDialog.Builder(this).setTitle("Perfil deste celular")
+                .setItems(P.PERFIS.map { (if (it.id == perfilAtual.id) "✓ " else "") + it.nome + "\n" + it.descricao }.toTypedArray()) { _, i ->
+                    val novo = P.PERFIS[i]
+                    if (novo.id == perfilAtual.id) return@setItems
+                    save()
+                    prefs.perfil = novo.id
+                    JLog.i("Perfil de uso: ${novo.nome}")
+                    io.github.duduferaso.halocalassistant.home.HomeMonitor.start(this)
+                    JarvisForegroundService.send(this, JarvisForegroundService.ACTION_RELOAD)
+                    recreate()
+                }.show()
+        }
+        note(perfilAtual.descricao.replaceFirstChar { it.uppercase() } + ". " + when (perfilAtual.id) {
+            P.IA -> "Não usa o Home Assistant: a ponte do seu computador transcreve a fala (Whisper) e o Claude Code responde, " +
+                "com a voz do Android. Configure a ponte em Sistema → Modo desenvolvedor e instale no computador: pip install faster-whisper. " +
+                "Timers e “boa noite” continuam funcionando."
+            P.CASA -> "O modo desenvolvedor fica desligado neste celular."
+            else -> "Para ter dois assistentes (um da casa, outro para programar), use Casa num celular e IA no outro."
+        }, busca = "perfil casa ia programar sem home assistant dois assistentes")
+        if (perfilAtual.id == P.IA && !prefs.ponteConfigurada)
+            note("Falta: endereço e chave de pareamento da ponte (Sistema → Modo desenvolvedor → Conectar a: Claude Code na sua máquina).")
+
         section("Home Assistant")
+        if (perfilAtual.id == P.IA) note("Não é usado no perfil IA.")
         urlField = field("Endereço", prefs.serverUrl, "homeassistant.local:8123",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         val hasToken = prefs.token.isNotEmpty()
@@ -919,6 +947,13 @@ class SettingsActivity : Activity() {
 
         section("Modo desenvolvedor")
         swDev = switch("Modo desenvolvedor (rosto de terminal e IA para programar)", prefs.devMode)
+        when (prefs.perfil) {
+            io.github.duduferaso.halocalassistant.commands.Perfil.IA ->
+                note("Perfil IA: o modo desenvolvedor fica sempre ligado neste celular; a chave acima não muda nada.")
+            io.github.duduferaso.halocalassistant.commands.Perfil.CASA ->
+                note("Perfil Casa: o modo desenvolvedor fica desligado. Para usar, escolha Casa + IA (ou IA) em Conexão → Perfil de uso.")
+            else -> {}
+        }
         note("Também por voz: “Hey Tony, modo desenvolvedor” e “sai do modo desenvolvedor”. No modo, os comandos da casa " +
             "continuam valendo; perguntas e pedidos de código vão para a IA, e “anota uma issue: …” guarda a issue para o GitHub.")
         devProvedor = prefs.devIaProvedor

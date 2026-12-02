@@ -49,6 +49,7 @@ Pontos que importam (cada um tem teste):
 - **Convivência com o Jarvis Home** durante a transição: pausa total (`Prefs.pausedForOther`) e broadcasts `io.github.duduferaso.halocalassistant.PAUSAR` / `br.com.jarvishome.PAUSAR`.
 - **Alarme:** o toque se cala 3,5 s quando alguém fala (`AlarmHold`), para a chamada ser reconhecida por cima do bipe.
 - **Configurações** (`settings/MenuConfig`, puro): menu de categorias, página por categoria e busca em tudo. Seção nova na tela entra também no `MenuConfig` (o teste `jvm_config` confere os dois lados).
+- **Perfis** (`commands/Perfil`, puro): Casa / IA / Casa + IA (`Prefs.perfil`). No perfil **IA** não há Home Assistant: `network/PonteBackend` manda o áudio para a ponte (`/transcrever`, faster-whisper no computador), trata timers, "boa noite" e issue, e o resto vai ao Claude Code (`network/DevConversa`, a mesma conversa do Casa + IA). A resposta sai na voz do Android (exceção à regra da voz do HA: não há HA). `HomeMonitor` não roda nesse perfil.
 - **Modo desenvolvedor** (`commands/DevMode` puro, `network/AiClient`, `tools/ponte-dev/ponte.py`): rosto de terminal e personalidade de programador; a IA padrão é o Claude Code da máquina de quem programa, pela ponte (sem chave de API, com a assinatura da pessoa; a ponte nunca toca em credenciais e tira `ANTHROPIC_API_KEY` do ambiente). Permissão decidida na ponte (leitura ou edição), nunca pelo celular. Detalhes em [`docs/modo-desenvolvedor.md`](docs/modo-desenvolvedor.md).
 - **Boa noite** (`commands/Hibernate`): "Hey Tony, boa noite" (só a despedida, sem outro comando) responde, e o serviço hiberna depois de falar: repouso (microfone desligado), tela no mínimo (`ScreenRules`, `hibernating`), acorda no horário configurado (`Prefs.hibernateWakeAt`, conferido no `timerLoop`) ou com toque.
 
@@ -61,8 +62,8 @@ Pontos que importam (cada um tem teste):
 | `service/` | `JarvisForegroundService` (microfone, estados IDLE → LISTENING → BUSY → RESPONDING, sessões, falas, timers, reforço), `WorkoutCoach`, `AlarmBeeper`, `BootReceiver`, `PauseReceiver` |
 | `wakeword/` | `DetectorFala` (modelos do Silero e onde fica o treino de cada um), `PersonalWakeWord` + `PersonalStore` (exemplos do modelo ativo: `files/personal/vozes.tpl` no v4, `files/personal/v6/vozes.tpl` no v6; aprendidos ao lado), `PersonalDetector` (log-mel + DTW, `WakeMatch`, `SegmentEnd`, `TakeTrim`, `PersonalTrainer`) |
 | `audio/` | `VoiceActivityDetector` (VAD de energia), `AudioPlayer` |
-| `network/` | `HaDirectBackend` (sessão de voz), `AiClient` (IA do modo desenvolvedor), `MiniWebSocket`, `TextCorrector`, `CommandMatcher`, `JarvisApi` (orquestrador antigo, sem uso: a remover) |
-| `commands/` | **Lógica pura, testável na JVM:** `LightCommands`, `Timers`, `AlarmHold`, `ScreenRules`, `Hibernate`, `DevMode`, `Workout`, `Lists`, `Learning` |
+| `network/` | `HaDirectBackend` (sessão de voz), `PonteBackend` (sessão do perfil IA, sem HA), `DevConversa` (conversa e issue do modo desenvolvedor), `AiClient` (IA do modo desenvolvedor), `MiniWebSocket`, `TextCorrector`, `CommandMatcher`, `JarvisApi` (orquestrador antigo, sem uso: a remover) |
+| `commands/` | **Lógica pura, testável na JVM:** `LightCommands`, `Timers`, `AlarmHold`, `ScreenRules`, `Hibernate`, `DevMode`, `Perfil`, `Workout`, `Lists`, `Learning` |
 | `home/` | `HomeApi` (REST), `HomeParser`, `HomeModel`, `HomeMonitor`, `FloorPlan`, `Planta`, `PlantaEditor`, `PlantaStore`, `Forecast`, `LightControl` |
 | `calendar/` | `CalendarParser`, `CalendarAssistant`, `CalendarModel` |
 | `settings/` | `Prefs`, `Backup` (pacote), `PacoteConfig`, `MenuConfig` (categorias, seções e busca da tela de configurações), `Provisioning`, `SecureStore` |
@@ -97,7 +98,7 @@ Todo teste imprime `PASSOU`/`FALHOU` e termina com `TODOS OS TESTES PASSARAM`.
 
 - **Português do Brasil** em textos, falas e comentários. Falas curtas e naturais.
 - **Lógica nova em código puro** (`commands/` e afins) **com teste junto.** Android só onde precisa.
-- **Voz:** toda fala usa a voz do HA (`speakHa`/`voiceFile`). Não crie caminhos de fala paralelos.
+- **Voz:** toda fala usa a voz do HA (`speakHa`/`voiceFile`). Não crie caminhos de fala paralelos. Única exceção: o perfil IA, que não tem HA (a voz do Android, pelo mesmo `speakHa`/`respond`).
 - **Threads** em segundo plano capturam `Throwable`, não só `Exception`.
 - **Modo noite:** `Night.isNight`, volume por `Night.volume(prefs)`. Timers e alarmes pedidos falam sempre.
 - **Privacidade:** nada de token, `.jks`, `provision.json`, `.env`, exemplos de voz, planta ou pacote de uma casa, endereços da rede, e-mails ou nomes de pessoas. `tools/dev.sh privacidade` barra o push (instale o gancho: `tools/checar_privacidade.sh --instalar`). Palavras só suas vão em `.privacidade-local` (fora do Git).

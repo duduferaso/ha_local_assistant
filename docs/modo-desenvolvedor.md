@@ -4,6 +4,24 @@
 
 Para sair, diga "Hey Tony, sai do modo desenvolvedor" ou desligue em **Configurações → Sistema → Modo desenvolvedor**.
 
+## Perfis: um celular para a casa, outro para programar
+
+Em **Configurações → Conexão → Perfil de uso**, cada celular escolhe o que é:
+
+| Perfil | Home Assistant | Modo desenvolvedor | Transcrição e voz |
+|---|---|---|---|
+| **Casa** | sim | desligado | Whisper e voz do HA |
+| **IA para programar** | **não precisa** | sempre ligado (rosto de terminal) | Whisper **no seu computador**, pela ponte; voz do Android |
+| **Casa + IA** (padrão de quem já usava) | sim | por voz: "Hey Tony, modo desenvolvedor" | Whisper e voz do HA |
+
+No perfil **IA**, o celular só precisa da ponte (endereço e chave de pareamento). Para a ponte transcrever, instale uma vez no computador:
+
+```bash
+pip install faster-whisper          # depois: python3 tools/ponte-dev/ponte.py --pasta .
+```
+
+O modelo padrão é o `small`, bom em português e rápido num computador comum; use `--whisper base` num computador mais fraco. Na primeira vez ele baixa o modelo. O áudio só passa pela memória do computador: não é gravado. No perfil IA continuam valendo os timers ("timer de 25 minutos" serve de pomodoro) e o "boa noite". Luzes, listas, agenda e avisos são da casa e ficam de fora.
+
 ## O que dá para falar
 
 | Fala | O que acontece |

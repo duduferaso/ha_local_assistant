@@ -7,6 +7,7 @@ O formato segue [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/). Ver
 Primeiro lançamento aberto: o Jarvis Home 1.16 virando Home Control.
 
 ### Adicionado
+- Perfis de uso (Configurações → Conexão → Perfil): Casa, IA para programar ou Casa + IA. No perfil IA o app funciona sem Home Assistant: a ponte do computador transcreve com o Whisper (`pip install faster-whisper`) e o Claude Code responde, com a voz do Android. Dá para ter um celular para a casa e outro para programar.
 - Seletor do detector de fala em Configurações → Voz: Silero v4 (o de sempre) ou v6 (melhor com barulho e com menos risco de ativar sozinho), cada um com o seu treino, limiar e aprendizado. Trocar não apaga nada; se o v6 não carregar no aparelho, o app volta para o v4. O pacote de configuração leva o treino dos dois.
 - Modo desenvolvedor: "Hey Tony, modo desenvolvedor" troca o rosto (terminal verde, óculos, código caindo) e a personalidade. Perguntas e pedidos de código vão para o Claude Code da sua máquina, por uma ponte (`tools/ponte-dev/ponte.py`) que usa a sua assinatura, sem chave de API. Também conversa com Ollama/OpenAI ou Anthropic, e dita issues para o GitHub. Ver `docs/modo-desenvolvedor.md`.
 - Editor da planta no app (Tela → Planta da casa): monte os cômodos numa grade de 0,5 m, arraste e estique pelos cantos, junte blocos para cômodos em L, toque numa parede para pôr porta e arraste os pontos de luz. As paredes aparecem sozinhas. Não precisa mais escrever o `planta.json`.

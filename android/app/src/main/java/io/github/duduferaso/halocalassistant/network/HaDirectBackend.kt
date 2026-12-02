@@ -350,6 +350,16 @@ private class HaSession(private val backend: HaDirectBackend, private val sttOnl
 
             // "Hey Tony, modo desenvolvedor" / "sai do modo desenvolvedor": o serviço troca o rosto e a personalidade
             val pedidoDev = if (text.isNotBlank()) DevMode.pedido(text) else null
+            if (pedidoDev != null && !backend.dev.trocaPorVoz) {
+                // perfil Casa (ou IA): não troca por voz; explica onde muda
+                val speech = io.github.duduferaso.halocalassistant.commands.Perfil.falaSemTroca(backend.dev.perfil)
+                onEvent(JSONObject().put("type", "transcription").put("text", text).put("heard", heard).put("local", "perfil"))
+                onEvent(JSONObject().put("type", "response").put("text", speech).put("response_type", "query_answer")
+                    .put("continue_conversation", false))
+                val url = try { HaDirectBackend.speakOn(socket, 8, backend.pipelineId, speech) } catch (e: Exception) { null }
+                if (url != null) onEvent(JSONObject().put("type", "audio").put("url", url))
+                return
+            }
             if (pedidoDev != null) {
                 val entrar = pedidoDev == DevMode.Pedido.ENTRAR
                 if (!entrar) DevMode.Memoria.limpar()
@@ -565,67 +575,16 @@ private class HaSession(private val backend: HaDirectBackend, private val sttOnl
     }
 
     /** Pergunta à IA do modo desenvolvedor e fala a resposta com a voz do Home Assistant. */
-    private fun askAi(socket: MiniWebSocket, text: String, heard: String, onEvent: (JSONObject) -> Unit) {
-        onEvent(JSONObject().put("type", "transcription").put("text", text).put("heard", heard).put("local", "IA"))
-        val agora = System.currentTimeMillis()
-        val ia = backend.dev.ia
-        val maquina = ia.provedor == DevMode.MAQUINA
-        var tarefa: String? = null
-        val speech = try {
-            val r = AiClient(ia).conversar(if (maquina) DevMode.personalidadeMaquina() else DevMode.sistema(),
-                if (maquina) emptyList() else DevMode.Memoria.recentes(agora), text,
-                sessao = if (maquina) { DevMode.Memoria.recentes(agora); DevMode.Memoria.sessao } else null)
-            if (r.sessao != null) DevMode.Memoria.sessao = r.sessao
-            if (r.texto != null) {
-                DevMode.Memoria.adicionar(text, r.texto, agora)
-                DevMode.paraFala(r.texto)
-            } else {
-                tarefa = r.tarefa
-                DevMode.Memoria.tocar(agora)
-                DevMode.falaTrabalhando()
-            }
-        } catch (e: Exception) {
-            JLog.w("IA do modo desenvolvedor", e)
-            "Não consegui falar com " + (if (maquina) "a sua máquina" else "a IA") + ": " +
-                (e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName) + "."
-        }
-        JLog.i("IA: “$text” → “${speech.take(120)}”" + (tarefa?.let { " (tarefa $it)" } ?: ""))
-        val resp = JSONObject().put("type", "response").put("text", speech).put("response_type", "query_answer")
-            .put("continue_conversation", tarefa == null && DevMode.continua(speech))
-        if (tarefa != null) resp.put("dev_tarefa", tarefa)
-        onEvent(resp)
-        val url = try { HaDirectBackend.speakOn(socket, 8, backend.pipelineId, speech) } catch (e: Exception) { null }
-        if (url != null) onEvent(JSONObject().put("type", "audio").put("url", url))
-    }
+    private fun askAi(socket: MiniWebSocket, text: String, heard: String, onEvent: (JSONObject) -> Unit) =
+        falar(socket, DevConversa(backend.dev.ia).perguntar(text), heard, onEvent)
 
-    /** "Anota uma issue: …": a IA (se houver) dá título e formato; o serviço guarda para abrir no GitHub. */
-    private fun handleIssue(socket: MiniWebSocket, ditado: String, heard: String, onEvent: (JSONObject) -> Unit) {
-        val agora = System.currentTimeMillis()
-        var continua = false
-        val speech = when {
-            DevMode.Memoria.esperandoIssue && DevMode.cancelar(ditado) -> { DevMode.Memoria.esperandoIssue = false; "Tudo bem, sem issue." }
-            ditado.isBlank() -> {
-                DevMode.Memoria.esperandoIssue = true
-                DevMode.Memoria.tocar(agora)
-                continua = true
-                DevMode.falaPedirIssue()
-            }
-            else -> {
-                DevMode.Memoria.esperandoIssue = false
-                // formatar a issue é rápido: se a máquina não responder em 25 s, vai como foi ditada
-                val resposta = if (!backend.dev.ia.configurada) null else try {
-                    AiClient(backend.dev.ia).conversar(DevMode.SISTEMA_ISSUE, emptyList(), DevMode.promptIssue(ditado), maxTokens = 700, esperaS = 25).texto
-                } catch (e: Exception) { JLog.w("IA não formatou a issue; vai como foi ditada", e); null }
-                val issue = DevMode.montarIssue(ditado, resposta, agora)
-                try { DevMode.onIssue?.invoke(issue) } catch (e: Exception) { JLog.w("Não guardei a issue", e) }
-                JLog.i("Issue ditada: ${issue.titulo}")
-                DevMode.falaIssue(issue.titulo)
-            }
-        }
-        onEvent(JSONObject().put("type", "transcription").put("text", ditado).put("heard", heard).put("local", "issue"))
-        onEvent(JSONObject().put("type", "response").put("text", speech).put("response_type", "query_answer")
-            .put("continue_conversation", continua))
-        val url = try { HaDirectBackend.speakOn(socket, 8, backend.pipelineId, speech) } catch (e: Exception) { null }
+    /** "Anota uma issue: …" (ver DevConversa.issue). */
+    private fun handleIssue(socket: MiniWebSocket, ditado: String, heard: String, onEvent: (JSONObject) -> Unit) =
+        falar(socket, DevConversa(backend.dev.ia).issue(ditado), heard, onEvent)
+
+    private fun falar(socket: MiniWebSocket, r: DevConversa.Resposta, heard: String, onEvent: (JSONObject) -> Unit) {
+        for (ev in r.eventos(heard)) onEvent(ev)
+        val url = try { HaDirectBackend.speakOn(socket, 8, backend.pipelineId, r.fala) } catch (e: Exception) { null }
         if (url != null) onEvent(JSONObject().put("type", "audio").put("url", url))
     }
 

@@ -250,7 +250,7 @@ class MainActivity : Activity(), StateBus.Listener, HomeModel.Listener {
             if (prefs.pausedForOther) JarvisForegroundService.send(this, JarvisForegroundService.ACTION_RESUME_TOTAL)
         }
         face.reduceMotion = prefs.reduceMotion
-        face.devMode = prefs.devMode
+        face.devMode = io.github.duduferaso.halocalassistant.commands.Perfil.devAtivo(prefs.perfil, prefs.devMode)
         awakeUntil = System.currentTimeMillis() + 60_000
         StateBus.addListener(this)
         HomeModel.addListener(this)
@@ -482,7 +482,8 @@ class MainActivity : Activity(), StateBus.Listener, HomeModel.Listener {
             // "boa noite": tela no mínimo na hora (não espera o minuto de tela acesa da conversa)
             if (st == AssistantState.SLEEPING && prefs.hibernating) { awakeUntil = 0L; refreshNight() }
         }
-        face.devMode = prefs.devMode   // "Hey Tony, modo desenvolvedor" troca o rosto sem reabrir a tela
+        // "Hey Tony, modo desenvolvedor" troca o rosto sem reabrir a tela; no perfil IA, sempre terminal
+        face.devMode = io.github.duduferaso.halocalassistant.commands.Perfil.devAtivo(prefs.perfil, prefs.devMode)
         stateLabel.text = st.label.uppercase(pt)
         stateLabel.setTextColor(if (st == AssistantState.ERROR) amber else cyan)
         val t = StateBus.transcript
@@ -496,7 +497,8 @@ class MainActivity : Activity(), StateBus.Listener, HomeModel.Listener {
             else -> Color.rgb(255, 80, 80)
         }
         (connDot.background as GradientDrawable).setColor(dotColor)
-        connLabel.text = if (c == ConnectionState.CONNECTED) "" else c.label
+        connLabel.text = if (c == ConnectionState.CONNECTED) "" else
+            io.github.duduferaso.halocalassistant.commands.Perfil.rotuloConexao(prefs.perfil, c.name, c.label)
         refreshHome()
     }
 

@@ -45,7 +45,9 @@ object DevMode {
         }
     }
 
-    class Ajuste(val ativo: Boolean = false, val ia: Ia = Ia(), val repo: String = "")
+    /** [perfil] e [trocaPorVoz] vêm do perfil de uso (commands/Perfil): só o Casa + IA troca de modo por voz. */
+    class Ajuste(val ativo: Boolean = false, val ia: Ia = Ia(), val repo: String = "",
+                 val perfil: String = Perfil.CASA_IA, val trocaPorVoz: Boolean = true)
 
     enum class Pedido { ENTRAR, SAIR }
 

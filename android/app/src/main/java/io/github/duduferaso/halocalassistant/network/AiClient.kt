@@ -43,11 +43,41 @@ class AiClient(private val ia: DevMode.Ia) {
     /** Como está uma tarefa da máquina. Resposta com [Resposta.tarefa] = ainda trabalhando. */
     fun tarefa(id: String): Resposta = lerPonte(http("GET", ia.enderecoFinal + "/tarefa/" + id, null, 15000))
 
+    /**
+     * Transcreve na ponte (perfil IA, sem Home Assistant): PCM 16 bits, 16 kHz, mono. A ponte roda o Whisper
+     * no computador. Lança [Falha] se a ponte não tiver transcrição instalada.
+     */
+    fun transcrever(pcm: ByteArray): String {
+        if (ia.provedor != DevMode.MAQUINA || !ia.configurada) throw Falha("a transcrição sem Home Assistant precisa da ponte do computador")
+        val conn = URL(ia.enderecoFinal + "/transcrever").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 6000
+            conn.readTimeout = 60000
+            conn.doOutput = true
+            conn.setRequestProperty("Authorization", "Bearer " + ia.chave)
+            conn.setRequestProperty("Content-Type", "application/octet-stream")
+            conn.setFixedLengthStreamingMode(pcm.size)
+            conn.outputStream.use { it.write(pcm) }
+            val code = conn.responseCode
+            val txt = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
+            if (code == 501) throw Falha(lerErro(txt).ifBlank { "a ponte não tem transcrição: instale o faster-whisper no computador" })
+            if (code !in 200..299) throw Falha(explicarErro(ia.provedor, code, txt))
+            return JSONObject(txt).optString("texto").trim()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /** A ponte responde? (para o estado da conexão no perfil IA) */
+    fun ponteNoAr(): Boolean = try { JSONObject(http("GET", ia.enderecoFinal + "/saude", null, 5000)).optBoolean("ok") } catch (e: Exception) { false }
+
     /** Confere a ponte: devolve uma frase curta sobre o que está do outro lado. */
     fun saude(): String {
         val o = JSONObject(http("GET", ia.enderecoFinal + "/saude", null, 8000))
         val claude = o.optString("claude").ifBlank { "versão desconhecida" }
-        return "Ponte ok: projeto ${o.optString("projeto")}, nível ${o.optString("nivel")}, Claude Code $claude." +
+        val transc = o.optString("transcricao").ifBlank { "sem transcrição (perfil IA precisa do faster-whisper)" }
+        return "Ponte ok: projeto ${o.optString("projeto")}, nível ${o.optString("nivel")}, Claude Code $claude, transcrição: $transc." +
             (if (o.optBoolean("chave_api_no_ambiente")) " Atenção: a máquina tem ANTHROPIC_API_KEY; a ponte não repassa." else "")
     }
 
@@ -129,6 +159,8 @@ class AiClient(private val ia: DevMode.Ia) {
                 else -> throw Falha(o.optString("resposta").ifBlank { o.optString("erro") }.ifBlank { "a ponte respondeu com erro" })
             }
         }
+
+        private fun lerErro(corpo: String): String = try { JSONObject(corpo).optString("erro") } catch (e: Exception) { "" }
 
         /** Mensagem curta para falar e mostrar quando o outro lado recusa (sem repetir a chave). */
         fun explicarErro(provedor: String, code: Int, corpo: String): String {
