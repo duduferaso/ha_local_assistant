@@ -1,0 +1,9 @@
+{
+  "versionCode": 9,
+  "versionName": "2.0.0-alfa.9",
+  "notes": "Correção: com o assistente desligado, o microfone fica fechado (um toque no rosto não religa mais; para ligar, toque e segure). Com “Ativar por voz” desligado, o microfone só abre ao tocar no rosto.",
+  "apk": "HomeControl-2.0.0-alfa.9-9.apk",
+  "commit": "b2805eb4042f1df2847583e0af38929aa8467500",
+  "size": 11613352,
+  "sha256": "4b843e04ae04fe43c6374db274bbbf062b770608bd31f54ac21093a40ebf4f4e"
+}
