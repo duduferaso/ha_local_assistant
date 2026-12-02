@@ -1,0 +1,35 @@
+# Copiado para a branch "atualizacoes" por tools/publicar_versao.sh (CANAL=branch).
+# A cada versão publicada ali, cria o Release com o APK: é a página de onde as pessoas baixam e o
+# canal que o app consulta primeiro. O APK já chega assinado; aqui só se confere o SHA-256 e anexa.
+name: Release do APK
+on:
+  push:
+    branches: [atualizacoes]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Criar o Release com o APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          campo() { python3 -c "import json,sys;print(json.load(open('versao.json')).get(sys.argv[1],''))" "$1"; }
+          NOME=$(campo versionName); APK=$(campo apk); SHA=$(campo sha256); NOTAS=$(campo notes); COMMIT=$(campo commit)
+          echo "$SHA  $APK" | sha256sum -c -
+          TAG="v$NOME"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "O Release $TAG já existe."; exit 0; fi
+          {
+            echo "$NOTAS"
+            echo
+            echo "## Instalar"
+            echo "Baixe o \`$APK\` abaixo no celular Android (8.0 ou mais novo, arm64) e abra o arquivo."
+            echo "Na primeira vez, o Android pede para permitir instalar apps desta origem. Depois, o próprio app se atualiza."
+            echo
+            echo "SHA-256: \`$SHA\`"
+            [ -n "$COMMIT" ] && echo "Código: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$COMMIT"
+          } > notas.md
+          gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "Home Control $NOME" --notes-file notas.md --latest

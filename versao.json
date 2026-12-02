@@ -1,0 +1,9 @@
+{
+  "versionCode": 7,
+  "versionName": "2.0.0-alfa.7",
+  "notes": "Seletor do detector de fala (Engrenagem → Voz): Silero v4 ou v6, cada um com o seu treino. O v6 é melhor com barulho; treine a voz nele para testar. Também: o app passa a comparar o Release e a branch e pega a versão mais nova.",
+  "apk": "HomeControl-2.0.0-alfa.7-7.apk",
+  "commit": "0c4356095cae431e3ce490c30a0037b3d23aadc1",
+  "size": 11601064,
+  "sha256": "6fd2f8e6bc84c38dff51a21ba7b23393038345facd2eb5334e2db9b8dd8f58a4"
+}
