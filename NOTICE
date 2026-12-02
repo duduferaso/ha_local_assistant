@@ -15,7 +15,8 @@ Este produto inclui software de terceiros:
 
 - Silero VAD (Silero Team) — MIT License
   https://github.com/snakers4/silero-vad
-  android/app/src/main/assets/personal/silero_vad.onnx
+  android/app/src/main/assets/personal/silero_vad.onnx (v4, como distribuído pelo sherpa-onnx)
+  android/app/src/main/assets/personal/silero_vad_v6.onnx (v6, do pacote silero-vad 6.3, sem alterações)
 
 - Biblioteca padrão do Kotlin (JetBrains) — Apache License 2.0
   https://github.com/JetBrains/kotlin

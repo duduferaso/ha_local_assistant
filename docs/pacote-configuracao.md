@@ -27,7 +27,8 @@ Nome sugerido do arquivo: `home-control-pacote-AAAA-MM-DD-HHMM.json`.
   "origem": { "app": "JarvisHome", "versao": "1.16.0" },
   "conexao": { "endereco": "http://homeassistant.local:8123", "assistente": "", "token": "(só com token)" },
   "ativacao": { "frase": "Hey Tony", "aprenderComUso": true },
-  "voz": { "formatoExemplos": "jarvis-tpl-1", "exemplos": "<base64>", "aprendidos": "<base64>" },
+  "voz": { "formatoExemplos": "jarvis-tpl-1", "exemplos": "<base64>", "aprendidos": "<base64>",
+           "detector": "v6", "modelos": { "v6": { "exemplos": "<base64>", "aprendidos": "<base64>" } } },
   "modulos": {
     "luzes":  { "ligado": true, "naTela": true, "comandosTreinados": [], "corretor": { "ligado": true, "vocabularioExtra": "" } },
     "planta": { "ligado": true, "naTela": true, "planta": { "formato": 1, "...": "ver Planta" } },
@@ -107,3 +108,11 @@ Durante a transição, o Jarvis Home e o Home Control ficam instalados no mesmo 
 - mostra que está em pausa; tocar e segurar no rosto volta a usar este app e pede ao outro que pause.
 
 O botão "Trocar para o outro app" pausa este app e abre o outro com o extra `vindo_do_jarvis` (ou `vindo_do_home_control`), que faz o outro sair da pausa.
+
+### Voz: um treino por modelo do detector de fala
+
+`exemplos` e `aprendidos` direto em `voz` são os do **Silero v4** (como sempre foram: pacotes antigos e o do Jarvis Home
+continuam valendo). Desde dezembro/2026 cada modelo do detector de fala tem o seu treino: o do **v6** vai em
+`voz.modelos.v6`, e `voz.detector` diz qual modelo está em uso (`"v4"` ou `"v6"`). Sem `detector`, o app importado não
+muda o modelo escolhido; valor desconhecido é ignorado; pacote sem `modelos.v6` não mexe no treino do v6 que já existe.
+

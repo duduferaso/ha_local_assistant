@@ -250,6 +250,16 @@ class Prefs(context: Context) {
     fun hibernateAjuste() = io.github.duduferaso.halocalassistant.commands.Hibernate.Ajuste(
         goodNightSleep, hibernateWake, hibernateWakeHour, hibernateWakeMinute)
     /** Hibernando agora (sobrevive a reinício do celular). */
+    // ---- detector de fala (Silero): cada modelo tem o seu treino (wakeword/DetectorFala)
+    var detectorFala: String
+        get() = sp.getString("detector_fala", io.github.duduferaso.halocalassistant.wakeword.DetectorFala.V4)
+            ?: io.github.duduferaso.halocalassistant.wakeword.DetectorFala.V4
+        set(v) = sp.edit().putString("detector_fala", v).apply()
+    /** A v6 não carregou neste aparelho: roda a v4 até a pessoa escolher a v6 de novo. */
+    var detectorV6Falhou: Boolean
+        get() = sp.getBoolean("detector_v6_falhou", false)
+        set(v) = sp.edit().putBoolean("detector_v6_falhou", v).apply()
+
     // ---- modo desenvolvedor (a chave da IA fica cifrada, como o token)
     var devMode: Boolean
         get() = sp.getBoolean("dev_mode", false)

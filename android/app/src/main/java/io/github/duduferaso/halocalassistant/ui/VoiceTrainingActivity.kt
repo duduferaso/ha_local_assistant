@@ -52,6 +52,8 @@ class VoiceTrainingActivity : Activity() {
 
     private val cyan = Color.rgb(34, 229, 255)
     private val phrase = PersonalStore.PHRASE
+    /** Modelo do detector que este treino ensina (cada um tem o seu treino). */
+    private val modelo by lazy { PersonalStore.ativo(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,10 +96,9 @@ class VoiceTrainingActivity : Activity() {
     private fun ui(block: () -> Unit) = runOnUiThread { if (!isFinishing) block() }
 
     private fun showIntro() {
-        val current = PersonalStore.load(this).templates.size
-        val custom = PersonalStore.hasCustom(this)
+        val current = PersonalStore.load(this, modelo).templates.size
         instruction.text = "Ensine o Home Control a\nreconhecer a sua chamada"
-        status.text = "Hoje: $current exemplos" + (if (custom) " treinados aqui." else " da gravação que vocês fizeram pela casa.") +
+        status.text = "Detector: ${modelo.nome}. Hoje: " + (if (current == 0) "sem exemplos." else "$current exemplos treinados para ele.") +
             "\n\n1. Diga “$phrase” 6 vezes, depois do bipe, do jeito que você chama no dia a dia.\n" +
             "2. Fale normalmente por 15 segundos SEM dizer “$phrase” (ou deixe a TV ligada).\n\n" +
             "Cada pessoa da casa pode fazer o treino: os exemplos se somam. Leva cerca de 1 minuto."
@@ -214,10 +215,18 @@ class VoiceTrainingActivity : Activity() {
                 status.text = "Comparando as gravações."
                 level.progress = 0
             }
-            val set = if (keepExisting) PersonalStore.load(this) else TemplateSet(ArrayList(), TemplateSet.DEFAULT_THRESHOLD)
+            val set = if (keepExisting) PersonalStore.load(this, modelo) else TemplateSet(ArrayList(), TemplateSet.DEFAULT_THRESHOLD)
             val firstNew = set.templates.size
             // cada gravação recortada como o detector recorta ao vivo (Silero, mesma configuração)
-            val vad = try { trainingVad() } catch (e: Throwable) { JLog.w("VAD do treino indisponível", e); null }
+            val vad = try { trainingVad() } catch (e: Throwable) {
+                JLog.w("VAD do treino indisponível (${modelo.nome})", e)
+                if (modelo.id == io.github.duduferaso.halocalassistant.wakeword.DetectorFala.V6) {
+                    // sem o recorte do próprio modelo, os exemplos não valeriam para ele: melhor parar
+                    prefs.detectorV6Falhou = true
+                    return fail("O Silero v6 não funcionou neste aparelho. O app voltou para o v4; treine de novo para ele.")
+                }
+                null
+            }
             for (t in takes) {
                 val cut = if (vad == null) t else try {
                     vad.reset()
@@ -295,10 +304,10 @@ class VoiceTrainingActivity : Activity() {
 
     private fun save() {
         val set = pending ?: return
-        PersonalStore.save(this, set)
+        PersonalStore.save(this, set, modelo)
         // a chamada é sempre pelo detector pessoal
         prefs.wakeWordEnabled = true
-        JLog.i("Exemplos de voz salvos: ${set.templates.size}")
+        JLog.i("Exemplos de voz salvos (${modelo.nome}): ${set.templates.size}")
         finish()
     }
 
@@ -315,7 +324,7 @@ class VoiceTrainingActivity : Activity() {
         assets,
         com.k2fsa.sherpa.onnx.VadModelConfig(
             sileroVadModelConfig = com.k2fsa.sherpa.onnx.SileroVadModelConfig(
-                model = "personal/silero_vad.onnx", threshold = 0.4f, minSilenceDuration = 0.3f,
+                model = modelo.asset, threshold = 0.4f, minSilenceDuration = 0.3f,
                 minSpeechDuration = 0.25f, windowSize = 512, maxSpeechDuration = 8f),
             sampleRate = VoiceFeatures.SAMPLE_RATE, numThreads = 1, provider = "cpu"))
 

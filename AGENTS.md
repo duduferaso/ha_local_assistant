@@ -37,6 +37,7 @@ frase de ativação ──► detector pessoal no celular (Silero VAD + DTW cont
 
 Pontos que importam (cada um tem teste):
 
+- **Detector de fala** (`wakeword/DetectorFala`, puro): Silero v4 ou v6, escolhido em Configurações → Voz. **Cada modelo tem o seu treino, limiar e aprendidos** (v4 em `personal/`, v6 em `personal/v6/`), porque exemplos recortados por um modelo só valem com ele. Se a v6 não carregar, o app volta para o v4 (`Prefs.detectorV6Falhou`). Comparação com gravações da casa: `tests/jvm_pessoal/compara_silero.py` + `ComparaSilero.kt`.
 - **Detector pessoal** (`wakeword/`): não há exemplos de fábrica. Sem treino, o detector fica parado e a tela pede o treino ou a importação de um pacote. A decisão fica em `WakeMatch.decide` (pura). Trechos maiores que 1,9 s também são comparados pelo fim (`SegmentEnd`). O limiar automático do treino fica 0,03 abaixo da fala/TV mais parecida e **no máximo 0,20**.
 - **Reforço** (exemplos aprendidos no uso, até 10, 15% mais exigentes): só aprende quando a resposta traz `confirms` = true (luz acionada de verdade ou `action_done` do HA). Conversa nunca pode virar exemplo.
 - **Frase única × abre o microfone:** "frase de ativação + comando" de uma vez manda o áudio da chamada junto; com pausa, só o que vem depois do bipe. Nunca mande chamada + pausa + comando juntos (o Whisper devolve só a chamada).
@@ -58,7 +59,7 @@ Pontos que importam (cada um tem teste):
 | Pacote | Papel |
 |---|---|
 | `service/` | `JarvisForegroundService` (microfone, estados IDLE → LISTENING → BUSY → RESPONDING, sessões, falas, timers, reforço), `WorkoutCoach`, `AlarmBeeper`, `BootReceiver`, `PauseReceiver` |
-| `wakeword/` | `PersonalWakeWord` + `PersonalStore` (exemplos em `files/personal/vozes.tpl`, aprendidos em `aprendidos.tpl`), `PersonalDetector` (log-mel + DTW, `WakeMatch`, `SegmentEnd`, `TakeTrim`, `PersonalTrainer`) |
+| `wakeword/` | `DetectorFala` (modelos do Silero e onde fica o treino de cada um), `PersonalWakeWord` + `PersonalStore` (exemplos do modelo ativo: `files/personal/vozes.tpl` no v4, `files/personal/v6/vozes.tpl` no v6; aprendidos ao lado), `PersonalDetector` (log-mel + DTW, `WakeMatch`, `SegmentEnd`, `TakeTrim`, `PersonalTrainer`) |
 | `audio/` | `VoiceActivityDetector` (VAD de energia), `AudioPlayer` |
 | `network/` | `HaDirectBackend` (sessão de voz), `AiClient` (IA do modo desenvolvedor), `MiniWebSocket`, `TextCorrector`, `CommandMatcher`, `JarvisApi` (orquestrador antigo, sem uso: a remover) |
 | `commands/` | **Lógica pura, testável na JVM:** `LightCommands`, `Timers`, `AlarmHold`, `ScreenRules`, `Hibernate`, `DevMode`, `Workout`, `Lists`, `Learning` |

@@ -47,6 +47,8 @@ fun main() {
     acha("relógio", "Tela inicial")
     acha("paredes", "Planta da casa")
     acha("claude", "Modo desenvolvedor")
+    acha("silero", "Chamada: “Hey Tony”")
+    acha("modelo v6", "Chamada: “Hey Tony”")
     acha("issue", "Modo desenvolvedor")
     acha("desenhar planta", "Planta da casa")
     acha("luz", "Luzes")

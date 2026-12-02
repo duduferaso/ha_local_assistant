@@ -20,7 +20,7 @@ import java.util.Locale
 object Backup {
 
     /** Arquivos de treino (dentro de filesDir) que vão no pacote. */
-    private val FILES = listOf("personal/vozes.tpl", "personal/aprendidos.tpl")
+    private val FILES = io.github.duduferaso.halocalassistant.wakeword.DetectorFala.MODELOS.flatMap { listOf(it.exemplos, it.aprendidos) }
 
     class Summary(val ajustes: Int, val voz: Boolean, val planta: Boolean, val token: Boolean, val origem: String)
 
@@ -46,7 +46,8 @@ object Backup {
             "reduce_motion" to p.reduceMotion, "start_on_boot" to p.startOnBoot, "auto_update" to p.autoUpdate,
             "good_night_sleep" to p.goodNightSleep, "hibernate_wake" to p.hibernateWake,
             "hibernate_wake_hour" to p.hibernateWakeHour, "hibernate_wake_minute" to p.hibernateWakeMinute,
-            "learned_fixes" to p.learnedFixes, "server_temp_limit" to p.serverTempLimit, "server_sensors" to p.serverSensors
+            "learned_fixes" to p.learnedFixes, "server_temp_limit" to p.serverTempLimit, "server_sensors" to p.serverSensors,
+            "detector_fala" to p.detectorFala
         )
         val arquivos = HashMap<String, ByteArray>()
         for (name in FILES) {
@@ -79,8 +80,15 @@ object Backup {
         val l = PacoteConfig.ler(root)
         // confere a voz e a planta ANTES de gravar qualquer coisa
         l.planta?.let { val erros = Planta.validar(it); require(erros.isEmpty()) { "planta com problemas: " + erros.joinToString("; ") } }
-        l.exemplosVoz?.let { PersonalStore.importBytes(app, it, learned = false) }
-        if (l.aprendidosVoz != null) PersonalStore.importBytes(app, l.aprendidosVoz, learned = true) else PersonalStore.clearLearned(app)
+        val DF = io.github.duduferaso.halocalassistant.wakeword.DetectorFala
+        val v4 = DF.modelo(DF.V4); val v6 = DF.modelo(DF.V6)
+        l.exemplosVoz?.let { PersonalStore.importBytes(app, it, learned = false, m = v4) }
+        if (l.aprendidosVoz != null) PersonalStore.importBytes(app, l.aprendidosVoz, learned = true, m = v4)
+        else if (l.exemplosVoz != null) PersonalStore.clearLearned(app, v4)
+        // o v6 só muda se o pacote trouxer treino dele (pacotes antigos não têm: o treino local fica)
+        l.exemplosV6?.let { PersonalStore.importBytes(app, it, learned = false, m = v6) }
+        if (l.aprendidosV6 != null) PersonalStore.importBytes(app, l.aprendidosV6, learned = true, m = v6)
+        else if (l.exemplosV6 != null) PersonalStore.clearLearned(app, v6)
 
         val ed = app.getSharedPreferences("jarvis", Context.MODE_PRIVATE).edit()
         for ((k, v) in l.ajustes) when (v) {
@@ -97,7 +105,7 @@ object Backup {
         if (l.token != null) p.token = l.token
         p.pausedForOther = false
         JLog.i("Pacote importado (${l.origem}): ${l.ajustes.size} ajustes" +
-            (if (l.exemplosVoz != null) ", voz" else "") + (if (l.planta != null) ", planta" else "") + (if (l.token != null) ", token" else ""))
+            (if (l.exemplosVoz != null) ", voz" else "") + (if (l.exemplosV6 != null) " (com o treino do v6)" else "") + (if (l.planta != null) ", planta" else "") + (if (l.token != null) ", token" else ""))
         return Summary(l.ajustes.size, l.exemplosVoz != null, l.planta != null, l.token != null, l.origem)
     }
 }

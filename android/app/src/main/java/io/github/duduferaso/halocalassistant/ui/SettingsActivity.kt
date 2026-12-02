@@ -613,13 +613,36 @@ class SettingsActivity : Activity() {
         section("Chamada: “Hey Tony”")
         swEnabled = switch("Assistente ativo (desligado = microfone fechado)", prefs.assistantEnabled)
         swWake = switch("Ativar por voz", prefs.wakeWordEnabled)
+        val DF = io.github.duduferaso.halocalassistant.wakeword.DetectorFala
+        val modeloAtivo = PersonalStore.ativo(this)
+        val btDetector = button("Detector de fala: " + DF.resumo(modeloAtivo, PersonalStore.load(this, modeloAtivo).templates.size)) {}
+        btDetector.setOnClickListener {
+            val nomes = DF.MODELOS.map { m ->
+                (if (m.id == modeloAtivo.id) "✓ " else "") + DF.resumo(m, PersonalStore.load(this, m).templates.size) + "\n" + m.descricao
+            }.toTypedArray()
+            AlertDialog.Builder(this).setTitle("Detector de fala (cada um com o seu treino)")
+                .setItems(nomes) { _, i ->
+                    val m = DF.MODELOS[i]
+                    if (m.id == modeloAtivo.id && !(m.id == DF.V6 && prefs.detectorV6Falhou)) return@setItems
+                    save()   // antes de trocar: o limiar da tela é do modelo atual
+                    prefs.detectorFala = m.id
+                    if (m.id == DF.V6) prefs.detectorV6Falhou = false   // escolher de novo = tentar de novo
+                    JLog.i("Detector de fala: ${m.nome}")
+                    JarvisForegroundService.send(this, JarvisForegroundService.ACTION_RELOAD)
+                    val n = PersonalStore.load(this, m).templates.size
+                    Toast.makeText(this, if (n == 0) "${m.nome} ainda sem treino: toque em “Treinar a minha voz”." else "Usando o ${m.nome}.", Toast.LENGTH_LONG).show()
+                    recreate()
+                }.show()
+        }
+        if (prefs.detectorFala == DF.V6 && prefs.detectorV6Falhou)
+            note("O Silero v6 não funcionou neste aparelho; o app está usando o v4. Escolha o v6 de novo para tentar outra vez.")
         val personalSet = PersonalStore.load(this)
         personalThreshold = personalSet.threshold
         note("Compara o som de cada fala com exemplos de quem mora aqui. Não depende de sotaque. " +
-            "Exemplos: " + personalSet.templates.size +
-            (if (PersonalStore.hasCustom(this)) " (treinados neste aparelho)." else " (da gravação de vocês pela casa).") +
-            "\nPode chamar com pausa (“Hey Tony”… comando) ou tudo de uma vez (“Hey Tony, liga a luz”).")
-        button("Treinar a minha voz (cada pessoa da casa)") {
+            "Cada detector tem o seu treino, o seu limiar e o seu aprendizado: trocar não apaga nada. " +
+            "Exemplos do ${modeloAtivo.nome}: " + personalSet.templates.size + "." +
+            "\nPode chamar com pausa (“Hey Tony”… comando) ou tudo de uma vez (“Hey Tony, liga a luz”).", busca = "detector de fala silero v4 v6 modelo treino exemplos")
+        button("Treinar a minha voz para o ${modeloAtivo.nome} (cada pessoa da casa)") {
             save()
             startActivity(Intent(this, VoiceTrainingActivity::class.java))
             finish()
@@ -631,9 +654,10 @@ class SettingsActivity : Activity() {
         note("Valor maior = aciona com mais facilidade. Se não atender a primeira chamada, suba 0,01 por vez; " +
             "se ativar sozinho com TV ou conversa, desça. “Última fala” no diagnóstico mostra a distância de cada fala " +
             "(a chamada aciona quando fica abaixo deste valor).")
-        button("Apagar todos os exemplos de voz") {
+        button("Apagar os exemplos de voz do ${modeloAtivo.nome}") {
             AlertDialog.Builder(this)
-                .setMessage("Apagar todos os exemplos de voz deste aparelho? A chamada só volta a funcionar depois de um novo treino.")
+                .setMessage("Apagar os exemplos de voz do ${modeloAtivo.nome}? Com ele, a chamada só volta a funcionar depois de um novo treino. " +
+                    "O treino do outro detector continua.")
                 .setPositiveButton("Apagar") { _, _ ->
                     PersonalStore.clear(this)
                     JarvisForegroundService.send(this, JarvisForegroundService.ACTION_RELOAD)
