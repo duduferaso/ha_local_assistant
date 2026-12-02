@@ -75,13 +75,26 @@ object Updater {
         else -> "HTTP $code"
     }
 
+    /**
+     * A mais nova entre o Release e a branch "atualizacoes". Empate: o Release (é o canal oficial).
+     * Os dois são consultados: um Release que ficou para trás (a criação automática falhou uma vez)
+     * não pode esconder uma versão mais nova publicada na branch, nem o contrário.
+     */
+    fun maisNova(release: Release?, branch: Release?): Release? = when {
+        release == null -> branch
+        branch == null -> release
+        branch.versionCode > release.versionCode -> branch
+        else -> release
+    }
+
     fun latest(repo: String, token: String): Release? {
-        // 1º: Releases (o jeito oficial do Home Control)
-        try {
-            latestRelease(repo, token)?.let { return it }
-        } catch (e: HttpError) {
-            if (e.code != 404) throw e
-        }
+        var erro: HttpError? = null
+        val rel = try { latestRelease(repo, token) } catch (e: HttpError) { if (e.code != 404) erro = e; null }
+        val br = try { latestBranch(repo, token) } catch (e: HttpError) { if (erro == null) erro = e; null }
+        return maisNova(rel, br) ?: erro?.let { throw it }
+    }
+
+    private fun latestBranch(repo: String, token: String): Release? {
         val base = rawBase(repo)
         // 1º: API do GitHub (sem o cache de até 5 min dos servidores de arquivos)
         try {

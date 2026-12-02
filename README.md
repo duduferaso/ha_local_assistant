@@ -20,7 +20,7 @@ Assistente de voz em português para o [Home Assistant](https://www.home-assista
 
 ## Instalar (pré-versão)
 
-1. Baixe o APK `HomeControl-…apk` da [página de versões](https://github.com/duduferaso/ha_local_assistant/releases) e instale (o Android pede para permitir a instalação).
+1. **[Baixe a última versão](https://github.com/duduferaso/ha_local_assistant/releases/latest)**: no celular, toque no arquivo `HomeControl-…apk` (é o instalador, já compactado) e abra. Na primeira vez o Android pede para permitir a instalação desta origem. Todas as versões ficam na [página de versões](https://github.com/duduferaso/ha_local_assistant/releases), com o SHA-256 de cada APK.
 2. Abra o app, toque na engrenagem e informe o endereço do Home Assistant e o token.
 3. Em **Voz**, treine a frase de ativação com a voz de cada pessoa da casa, de onde vocês costumam chamar. Quem vem do Jarvis Home pode, em vez disso, usar **Sistema → Importar pacote**.
 
