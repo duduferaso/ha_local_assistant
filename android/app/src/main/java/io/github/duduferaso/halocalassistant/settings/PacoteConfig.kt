@@ -47,6 +47,12 @@ object PacoteConfig {
         val voz = JSONObject().put("formatoExemplos", FORMATO_VOZ)
         f.arquivos["personal/vozes.tpl"]?.let { voz.put("exemplos", b64(it)) }
         f.arquivos["personal/aprendidos.tpl"]?.let { voz.put("aprendidos", b64(it)) }
+        // cada modelo do detector de fala tem o seu treino; "exemplos"/"aprendidos" acima são os do v4
+        voz.put("detector", s("detector_fala").ifEmpty { "v4" })
+        val v6 = JSONObject()
+        f.arquivos["personal/v6/vozes.tpl"]?.let { v6.put("exemplos", b64(it)) }
+        f.arquivos["personal/v6/aprendidos.tpl"]?.let { v6.put("aprendidos", b64(it)) }
+        if (v6.length() > 0) voz.put("modelos", JSONObject().put("v6", v6))
 
         val modulos = JSONObject()
             .put("luzes", JSONObject().put("ligado", b("local_lights")).put("naTela", b("show_lights"))
@@ -92,7 +98,10 @@ object PacoteConfig {
         val planta: Planta.Casa?,
         val luzesDaPlanta: Map<String, List<String>>,
         val token: String?,
-        val origem: String
+        val origem: String,
+        /** Treino do Silero v6 (pacotes antigos não têm). */
+        val exemplosV6: ByteArray? = null,
+        val aprendidosV6: ByteArray? = null
     )
 
     /** Caminho de volta de [montar]. Lança IllegalArgumentException com mensagem clara se não for um pacote. */
@@ -142,9 +151,12 @@ object PacoteConfig {
         val voz = o.optJSONObject("voz")
         if (voz != null && voz.has("exemplos") && voz.optString("formatoExemplos", FORMATO_VOZ) != FORMATO_VOZ)
             throw IllegalArgumentException("formato de voz desconhecido: " + voz.optString("formatoExemplos"))
-        fun bytes(campo: String): ByteArray? = voz?.optString(campo)?.takeIf { it.isNotEmpty() }?.let {
+        fun bytes(campo: String, de: JSONObject? = voz): ByteArray? = de?.optString(campo)?.takeIf { it.isNotEmpty() }?.let {
             try { java.util.Base64.getDecoder().decode(it) } catch (e: IllegalArgumentException) { throw IllegalArgumentException("exemplos de voz corrompidos no pacote") }
         }
+        // modelo do detector de fala: só os que este app conhece (pacote sem o campo = v4, o de sempre)
+        voz?.optString("detector")?.takeIf { it == "v4" || it == "v6" }?.let { aj["detector_fala"] = it }
+        val v6 = voz?.optJSONObject("modelos")?.optJSONObject("v6")
 
         val plantaJson = m?.optJSONObject("planta")?.takeIf { it.optBoolean("ligado", true) }?.optJSONObject("planta")
         val planta = plantaJson?.let { Planta.fromJson(it) }
@@ -153,7 +165,8 @@ object PacoteConfig {
 
         return Leitura(aj, bytes("exemplos"), bytes("aprendidos"), planta, luzesDaPlanta,
             con?.optString("token")?.takeIf { it.isNotEmpty() },
-            (o.optJSONObject("origem")?.optString("app") ?: "?") + " " + (o.optJSONObject("origem")?.optString("versao") ?: ""))
+            (o.optJSONObject("origem")?.optString("app") ?: "?") + " " + (o.optJSONObject("origem")?.optString("versao") ?: ""),
+            bytes("exemplos", v6), bytes("aprendidos", v6))
     }
 
     /** Confere se o texto é um pacote que este formato entende. Lança com mensagem clara se não for. */

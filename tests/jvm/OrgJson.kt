@@ -12,6 +12,8 @@ class JSONObject() {
     fun optDouble(k: String, d: Double = Double.NaN): Double = (map[k] as? Number)?.toDouble() ?: d
     fun keys(): Iterator<String> = map.keys.toList().iterator()
     fun has(k: String) = map.containsKey(k)
+    fun remove(k: String): Any? = map.remove(k)
+    fun length(): Int = map.size
     fun isNull(k: String) = map.containsKey(k) && map[k] == null
     fun optJSONObject(k: String): JSONObject? = map[k] as? JSONObject
     fun optJSONArray(k: String): JSONArray? = map[k] as? JSONArray

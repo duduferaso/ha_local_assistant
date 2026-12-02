@@ -29,7 +29,8 @@ object MenuConfig {
         Secao("Avançado", "conexao", "orquestrador terminal porta 8765 direto"),
 
         Secao("Chamada: “Hey Tony”", "voz", "wake word palavra de ativacao chamar acordar sensibilidade exigencia limiar " +
-            "detector ativa sozinho falso disparo microfone assistente ligado desligado treinar voz exemplos"),
+            "detector ativa sozinho falso disparo microfone assistente ligado desligado treinar voz exemplos " +
+            "silero vad v4 v6 modelo detector de fala barulho ruido"),
         Secao("Escuta e resposta", "voz", "volume som alto baixo bipe beep silencio fim da fala ouvir resposta"),
         Secao("Aprendizado", "voz", "reforco aprender correcoes esquecer nao era isso"),
 

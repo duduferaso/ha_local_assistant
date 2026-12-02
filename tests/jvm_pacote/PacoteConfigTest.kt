@@ -73,5 +73,22 @@ fun main(a: Array<String>) {
     }
     ok(recusou == 2, "recusa cópia antiga e pacote de formato mais novo")
 
+    // ---- cada modelo do detector de fala com o seu treino (v6 desde dezembro/2026)
+    val voz6 = ByteArray(200) { (it * 3).toByte() }
+    val apr6 = ByteArray(50) { (it * 5).toByte() }
+    val comV6 = PacoteConfig.montar(PacoteConfig.Fonte(ajustes + ("detector_fala" to "v6"),
+        mapOf("personal/vozes.tpl" to voz, "personal/v6/vozes.tpl" to voz6, "personal/v6/aprendidos.tpl" to apr6), planta, "2.0.0", "2026-12-02T00:30:00-03:00"))
+    val v6 = comV6.optJSONObject("voz")!!
+    ok(v6.optString("detector") == "v6" && v6.optJSONObject("modelos")?.optJSONObject("v6") != null, "pacote leva o modelo ativo e o treino do v6")
+    val l6 = PacoteConfig.ler(JSONObject(comV6.toString()))
+    ok(l6.exemplosVoz!!.contentEquals(voz) && l6.exemplosV6!!.contentEquals(voz6) && l6.aprendidosV6!!.contentEquals(apr6), "v4 e v6 voltam inteiros e separados")
+    ok(l6.ajustes["detector_fala"] == "v6", "modelo ativo volta nas preferências")
+    val semV6 = PacoteConfig.ler(JSONObject(sem.toString()))
+    ok(semV6.exemplosV6 == null && semV6.ajustes["detector_fala"] == "v4", "pacote só com v4: sem treino do v6, detector v4")
+    val antigo = JSONObject(sem.toString()); antigo.optJSONObject("voz")!!.remove("detector")
+    ok(!PacoteConfig.ler(antigo).ajustes.containsKey("detector_fala"), "pacote antigo (sem o campo) não mexe no detector escolhido")
+    val estranho = JSONObject(comV6.toString()); estranho.optJSONObject("voz")!!.put("detector", "v9")
+    ok(!PacoteConfig.ler(estranho).ajustes.containsKey("detector_fala"), "modelo desconhecido no pacote é ignorado")
+
     println(if (falhas == 0) "TODOS OS TESTES PASSARAM" else "$falhas FALHA(S)")
 }

@@ -19,7 +19,9 @@ import kotlin.math.min
  */
 class PersonalWakeWord(context: Context, private val set: TemplateSet,
                        /** Os primeiros exemplos são os treinados por vocês; depois vêm os aprendidos no uso. */
-                       private val trainedCount: Int = set.templates.size) {
+                       private val trainedCount: Int = set.templates.size,
+                       /** Modelo do Silero: o mesmo com que os exemplos foram treinados ([DetectorFala]). */
+                       modeloAsset: String = DetectorFala.PADRAO.asset) {
 
     class Trigger(
         val distance: Float,
@@ -43,7 +45,7 @@ class PersonalWakeWord(context: Context, private val set: TemplateSet,
         context.assets,
         VadModelConfig(
             sileroVadModelConfig = SileroVadModelConfig(
-                model = "personal/silero_vad.onnx",
+                model = modeloAsset,
                 threshold = 0.4f,
                 minSilenceDuration = 0.3f,
                 minSpeechDuration = 0.25f,
@@ -199,20 +201,30 @@ class PersonalWakeWord(context: Context, private val set: TemplateSet,
 /**
  * Onde ficam os exemplos de voz treinados no aparelho (ou importados de um pacote).
  * O Home Control não traz exemplos de fábrica: sem treino, o detector fica parado.
+ *
+ * Cada modelo do detector de fala tem o seu treino ([DetectorFala]): tudo aqui vale para o modelo ATIVO
+ * (o escolhido em Configurações → Voz), a não ser que se passe outro.
  */
 object PersonalStore {
-    private const val FILE = "personal/vozes.tpl"
     const val MAX_TEMPLATES = 40
     const val PHRASE = "Hey Tony"
 
-    fun hasCustom(context: Context) = File(context.filesDir, FILE).exists()
+    /** Modelo escolhido (Prefs "detector_fala") e se a v6 já falhou ao carregar neste aparelho. */
+    fun ativo(context: Context): DetectorFala.Modelo {
+        val sp = context.applicationContext.getSharedPreferences("jarvis", Context.MODE_PRIVATE)
+        return DetectorFala.ativo(sp.getString("detector_fala", DetectorFala.V4), sp.getBoolean("detector_v6_falhou", false))
+    }
 
-    fun load(context: Context): TemplateSet {
-        val f = File(context.filesDir, FILE)
+    private fun arquivo(context: Context, caminho: String) = File(context.filesDir, caminho)
+
+    fun hasCustom(context: Context, m: DetectorFala.Modelo = ativo(context)) = arquivo(context, m.exemplos).exists()
+
+    fun load(context: Context, m: DetectorFala.Modelo = ativo(context)): TemplateSet {
+        val f = arquivo(context, m.exemplos)
         return try {
             if (f.exists()) f.inputStream().use { TemplateSet.read(it) } else empty()
         } catch (e: Exception) {
-            JLog.e("Exemplos de voz ilegíveis; é preciso treinar de novo", e)
+            JLog.e("Exemplos de voz (${m.nome}) ilegíveis; é preciso treinar de novo", e)
             empty()
         }
     }
@@ -220,48 +232,50 @@ object PersonalStore {
     private fun empty() = TemplateSet(ArrayList(), TemplateSet.DEFAULT_THRESHOLD)
 
     /** Grava exemplos vindos de um pacote (bytes no formato jarvis-tpl-1). Lança se não forem legíveis. */
-    fun importBytes(context: Context, bytes: ByteArray, learned: Boolean) {
+    fun importBytes(context: Context, bytes: ByteArray, learned: Boolean, m: DetectorFala.Modelo = DetectorFala.PADRAO) {
         val set = TemplateSet.read(bytes.inputStream())   // confere antes de gravar
-        if (learned) saveLearned(context, set.templates) else save(context, set)
+        if (learned) saveLearned(context, set.templates, m) else save(context, set, m)
     }
 
-    fun save(context: Context, set: TemplateSet) {
+    /** Bytes do arquivo de exemplos (ou aprendidos) de um modelo, para o pacote; null se não houver. */
+    fun bytes(context: Context, caminho: String): ByteArray? = arquivo(context, caminho).takeIf { it.exists() }?.readBytes()
+
+    fun save(context: Context, set: TemplateSet, m: DetectorFala.Modelo = ativo(context)) {
         while (set.templates.size > MAX_TEMPLATES) set.templates.removeAt(0) // descarta os mais antigos
-        val f = File(context.filesDir, FILE)
+        val f = arquivo(context, m.exemplos)
         f.parentFile?.mkdirs()
         val tmp = File(f.parentFile, "vozes.tmp")
         tmp.outputStream().use { set.write(it) }
-        tmp.renameTo(f)
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
     }
 
-    fun clear(context: Context) {
-        File(context.filesDir, FILE).delete()
+    fun clear(context: Context, m: DetectorFala.Modelo = ativo(context)) {
+        arquivo(context, m.exemplos).delete()
     }
 
     // ------------------------------------------------------------ aprendidos (reforço)
 
-    private const val LEARNED = "personal/aprendidos.tpl"
     const val MAX_LEARNED = 10
 
-    fun loadLearned(context: Context): MutableList<Array<FloatArray>> = try {
-        val f = File(context.filesDir, LEARNED)
+    fun loadLearned(context: Context, m: DetectorFala.Modelo = ativo(context)): MutableList<Array<FloatArray>> = try {
+        val f = arquivo(context, m.aprendidos)
         if (f.exists()) f.inputStream().use { TemplateSet.read(it).templates } else mutableListOf()
     } catch (e: Exception) {
         JLog.w("Chamadas aprendidas ilegíveis; descartando", e); mutableListOf()
     }
 
-    fun saveLearned(context: Context, list: MutableList<Array<FloatArray>>) {
+    fun saveLearned(context: Context, list: MutableList<Array<FloatArray>>, m: DetectorFala.Modelo = ativo(context)) {
         while (list.size > MAX_LEARNED) list.removeAt(0)
-        val f = File(context.filesDir, LEARNED)
+        val f = arquivo(context, m.aprendidos)
         f.parentFile?.mkdirs()
         val tmp = File(f.parentFile, "aprendidos.tmp")
         tmp.outputStream().use { TemplateSet(list, 0f).write(it) }
         if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
     }
 
-    fun clearLearned(context: Context) { File(context.filesDir, LEARNED).delete() }
+    fun clearLearned(context: Context, m: DetectorFala.Modelo = ativo(context)) { arquivo(context, m.aprendidos).delete() }
 
     /** Exemplos usados pelo detector: os treinados + os aprendidos no uso. */
-    fun loadForDetection(context: Context): TemplateSet =
-        load(context).also { it.templates.addAll(loadLearned(context)) }
+    fun loadForDetection(context: Context, m: DetectorFala.Modelo = ativo(context)): TemplateSet =
+        load(context, m).also { it.templates.addAll(loadLearned(context, m)) }
 }

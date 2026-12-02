@@ -18,7 +18,7 @@ SUITES_RUINS=()
 COMMON=$(ls $A/commands/*.kt $A/calendar/*.kt)
 COMMON="$COMMON $A/network/TextCorrector.kt $A/network/AiClient.kt $A/network/CommandMatcher.kt $A/network/MiniWebSocket.kt \
  $A/home/Forecast.kt $A/home/FloorPlan.kt $A/home/Planta.kt $A/home/PlantaEditor.kt $A/home/HomeParser.kt $A/home/HomeApi.kt \
- $A/settings/PacoteConfig.kt $A/settings/MenuConfig.kt $A/domain/AssistantState.kt $A/wakeword/PersonalDetector.kt \
+ $A/settings/PacoteConfig.kt $A/settings/MenuConfig.kt $A/wakeword/DetectorFala.kt $A/domain/AssistantState.kt $A/wakeword/PersonalDetector.kt \
  $A/audio/VoiceActivityDetector.kt tests/jvm/OrgJson.kt tests/jvm/JLogStub.kt tests/jvm/PlantaTeste.kt"
 
 conta() {  # $1 = nome, $2 = saída

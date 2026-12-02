@@ -629,19 +629,37 @@ class JarvisForegroundService : Service() {
                         }
                     }
                 }
-                val trainedCount = PersonalStore.load(this).templates.size
+                var modelo = PersonalStore.ativo(this)
+                var trainedCount = PersonalStore.load(this, modelo).templates.size
                 if (trainedCount == 0) {
-                    // o Home Control não traz exemplos de fábrica: cada casa treina a própria voz
-                    StateBus.wakeWordStatus = "Sem exemplos de voz: treine em Engrenagem → Voz (ou importe um pacote)"
-                    JLog.i("Detector pessoal sem exemplos de voz: aguardando treino")
+                    // o Home Control não traz exemplos de fábrica: cada casa treina a própria voz (um treino por modelo)
+                    StateBus.wakeWordStatus = "Sem exemplos de voz para o ${modelo.nome}: treine em Engrenagem → Voz (ou importe um pacote)"
+                    JLog.i("Detector pessoal sem exemplos de voz (${modelo.nome}): aguardando treino")
                     if (mode == Mode.IDLE) goIdle()
                     return@run
                 }
-                val set = PersonalStore.loadForDetection(this)
+                var set = PersonalStore.loadForDetection(this, modelo)
+                val det = try {
+                    PersonalWakeWord(this, set, trainedCount, modelo.asset)
+                } catch (t: Throwable) {
+                    if (modelo.id != io.github.duduferaso.halocalassistant.wakeword.DetectorFala.V6) throw t
+                    // a v6 não carregou neste aparelho: volta para a v4 (com o treino dela) até escolherem a v6 de novo
+                    JLog.e("Silero v6 não carregou; voltando para a v4", t)
+                    prefs.detectorV6Falhou = true
+                    modelo = PersonalStore.ativo(this)
+                    trainedCount = PersonalStore.load(this, modelo).templates.size
+                    if (trainedCount == 0) {
+                        StateBus.wakeWordStatus = "O Silero v6 não funcionou neste aparelho e o v4 não tem treino: treine em Engrenagem → Voz"
+                        if (mode == Mode.IDLE) goIdle()
+                        return@run
+                    }
+                    set = PersonalStore.loadForDetection(this, modelo)
+                    PersonalWakeWord(this, set, trainedCount, modelo.asset)
+                }
                 val learned = set.templates.size - trainedCount
-                personal = PersonalWakeWord(this, set, trainedCount).also { if (System.currentTimeMillis() < strictUntil) it.strictness = 0.92f }
+                personal = det.also { if (System.currentTimeMillis() < strictUntil) it.strictness = 0.92f }
                 wakeOk = true
-                StateBus.wakeWordStatus = "Pessoal · " + set.templates.size + " exemplos" +
+                StateBus.wakeWordStatus = "Pessoal (${modelo.nome}) · " + set.templates.size + " exemplos" +
                     (if (learned > 0) " ($learned aprendidos no uso)" else "") +
                     " · limiar " + String.format(Locale.US, "%.3f", set.threshold)
                 JLog.i("Detector pessoal pronto: " + StateBus.wakeWordStatus)
