@@ -1,0 +1,9 @@
+{
+  "versionCode": 8,
+  "versionName": "2.0.0-alfa.8",
+  "notes": "Perfis de uso (Engrenagem → Conexão → Perfil): Casa, IA para programar ou Casa + IA. No perfil IA o app funciona sem Home Assistant: a ponte do computador transcreve (pip install faster-whisper) e o Claude Code responde.",
+  "apk": "HomeControl-2.0.0-alfa.8-8.apk",
+  "commit": "f130a91ca44af74a83f0f39cce205ace9b48460a",
+  "size": 11613352,
+  "sha256": "acc46581e0682afa4e0577d86183d593c53bc0f729ac28cdeacee14032e05350"
+}
