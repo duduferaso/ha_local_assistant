@@ -1,0 +1,9 @@
+{
+  "versionCode": 10,
+  "versionName": "2.0.0-alfa.10",
+  "notes": "Manual de uso no app: Engrenagem → Sistema → Ajuda → Abrir o manual. Correção: no perfil IA, o teste de conexão do Home Assistant não diz mais que o HA respondeu.",
+  "apk": "HomeControl-2.0.0-alfa.10-10.apk",
+  "commit": "0809f7a941db62625498d9347988fdbdf4c5bb99",
+  "size": 11613352,
+  "sha256": "2a37aed2eb88ee52b54dc3c15f70635e87361f958d9477534a601ead0fdaeb88"
+}
