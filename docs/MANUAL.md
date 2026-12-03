@@ -162,7 +162,7 @@ Ele anuncia a série e o exercício em voz alta, e a tela mostra a fase e a cont
 Uma automação escreve uma frase em `input_text.jarvis_aviso` e o Home Control mostra e fala o aviso ("a máquina de lavar terminou"). Veja **Funções → Avisos do Home Assistant**.
 
 ### Modo desenvolvedor
-- "modo desenvolvedor" / "sai do modo desenvolvedor" (perfil Casa + IA)
+- para entrar: "modo desenvolvedor", "ativar modo dev", "habilita o modo dev"; para sair: "sai do modo desenvolvedor", "cancelar modo dev", "desativa o modo dev" (perfil Casa + IA)
 - perguntas e pedidos de código: "por que o detector não me ouviu?", "roda os testes"
 - "anota uma issue: o alarme não para quando eu chamo"
 

@@ -64,8 +64,8 @@ object DevMode {
     // ------------------------------------------------------------------ entrar e sair
 
     private const val MODO = "(?:modo|mod) (?:de )?(?:desenvolvedor|desenvolvimento|dev|programador|programacao)"
-    private val ENTRAR = Regex("^(?:(?:ativa|ativar|liga|ligar|entra|entrar|abre|abrir|inicia|iniciar|vamos para|vai para|muda para|bota|coloca)(?: n?o| em| no)? )?$MODO(?: ativado| ligado| on)?$")
-    private val SAIR = Regex("^(?:(?:sai|sair|desliga|desligar|desativa|desativar|encerra|encerrar|fecha|fechar|termina|terminar)(?: d?o)? $MODO|$MODO (?:desligado|off)|(?:volta|voltar)(?: para| ao| pro)? (?:o )?(?:modo )?normal|modo normal)$")
+    private val ENTRAR = Regex("^(?:(?:ativa|ativar|ative|liga|ligar|ligue|entra|entrar|entre|abre|abrir|abra|inicia|iniciar|inicie|habilita|habilitar|habilite|comeca|comecar|comece|vamos para|vai para|muda para|bota|coloca)(?: n?o| em| no)? )?$MODO(?: ativado| ligado| on)?$")
+    private val SAIR = Regex("^(?:(?:sai|sair|saia|desliga|desligar|desligue|desativa|desativar|desative|desabilita|desabilitar|desabilite|encerra|encerrar|encerre|fecha|fechar|feche|termina|terminar|termine|cancela|cancelar|cancele|para|parar|pare|finaliza|finalizar|finalize)(?: d?o)? $MODO|$MODO (?:desligado|off)|(?:volta|voltar)(?: para| ao| pro)? (?:o )?(?:modo )?normal|modo normal)$")
 
     fun pedido(texto: String): Pedido? {
         val t = TextCorrector.normalize(texto)
