@@ -575,6 +575,16 @@ class SettingsActivity : Activity() {
     }
 
     private fun build() {
+        section("Ajuda")
+        note("O manual explica cada configuração e tudo o que dá para pedir por voz: primeiros passos, a tela, " +
+            "comandos, perfis, modo desenvolvedor e problemas comuns.")
+        button("Abrir o manual (no navegador)") {
+            val repo = prefs.updateRepo.ifBlank { Prefs.DEFAULT_REPO }
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/$repo/blob/main/docs/MANUAL.md"))) }
+            catch (e: Exception) { Toast.makeText(this, "Não achei um navegador neste celular. O manual fica em docs/MANUAL.md no GitHub do projeto.", Toast.LENGTH_LONG).show() }
+        }
+        note("Dica: a busca no topo das configurações acha qualquer opção, até por sinônimo (“senha”, “backup”, “sensibilidade”).")
+
         section("Atualizações")
         val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "?" }
         note("Versão instalada: $ver")
@@ -1169,6 +1179,11 @@ class SettingsActivity : Activity() {
 
     private fun testConnection() {
         save()
+        if (prefs.perfil == io.github.duduferaso.halocalassistant.commands.Perfil.IA) {
+            // no perfil IA a sessão é a da ponte: este teste diria "Home Assistant respondendo" sem ter testado o HA
+            connResult.text = "O perfil IA não usa o Home Assistant. Para testar a ponte: Sistema → Modo desenvolvedor → Testar a conexão."
+            return
+        }
         connResult.text = "Testando…"
         Thread {
             val r = try { Backends.create(prefs).health() } catch (t: Throwable) {
