@@ -1,0 +1,9 @@
+{
+  "versionCode": 11,
+  "versionName": "2.0.0-alfa.11",
+  "notes": "Modo desenvolvedor por voz: “cancelar modo dev”, “desativa o modo dev” e outras frases para sair; “ativar modo dev”, “habilita o modo dev” e outras para entrar.",
+  "apk": "HomeControl-2.0.0-alfa.11-11.apk",
+  "commit": "c4643648c5613ef0b846708fd5ad112ea54eb975",
+  "size": 11613352,
+  "sha256": "919116b686ecaeb0d0a0613d3193ae511e9a78daf8a908044df75213fdf4a0b0"
+}
