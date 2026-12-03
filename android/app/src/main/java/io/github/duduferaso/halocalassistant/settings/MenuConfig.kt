@@ -20,7 +20,7 @@ object MenuConfig {
         Categoria("voz", "Voz", "“Hey Tony”, treino de voz, volume e aprendizado", "◉"),
         Categoria("funcoes", "Funções", "Luzes, listas, agenda, avisos e treino físico", "✦"),
         Categoria("tela", "Tela", "Tela inicial, noite, hibernar e o aparelho", "▣"),
-        Categoria("sistema", "Sistema", "Atualizações, backup e diagnóstico", "⚙")
+        Categoria("sistema", "Sistema", "Manual, atualizações, backup, modo desenvolvedor e diagnóstico", "⚙")
     )
 
     /** Na ordem em que aparecem em cada página. */
@@ -49,6 +49,7 @@ object MenuConfig {
         Secao("Boa noite: hibernar", "tela", "hibernar dormir economia economizar bateria consumo descansar acordar despertar horario microfone desligado"),
         Secao("Aparelho", "tela", "manter tela ligada brilho minimo animacoes iniciar boot ligar celular terminal tela inicial launcher home"),
 
+        Secao("Ajuda", "sistema", "ajuda manual tutorial como usar comandos de voz o que posso pedir duvida instrucoes guia"),
         Secao("Atualizações", "sistema", "atualizar versao update nova github instalar"),
         Secao("Pacote de configuração", "sistema", "backup copia exportar importar restaurar outro celular arquivo"),
         Secao("Jarvis Home (app antigo)", "sistema", "jarvis antigo trocar pausa transicao"),
