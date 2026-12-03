@@ -9,12 +9,17 @@ fun main() {
 
     // ---- entrar e sair por voz
     for (f in listOf("modo desenvolvedor", "Modo desenvolvedor.", "ativa o modo desenvolvedor", "entra no modo dev",
-            "liga o modo de desenvolvimento", "modo programador", "vamos para o modo desenvolvedor"))
+            "liga o modo de desenvolvimento", "modo programador", "vamos para o modo desenvolvedor",
+            "ativar modo dev", "Ative o modo dev.", "habilita o modo desenvolvedor", "habilitar modo dev",
+            "começa o modo dev", "inicie o modo desenvolvedor", "ligue o modo dev", "entre no modo dev"))
         ok(DevMode.pedido(f) == DevMode.Pedido.ENTRAR, "entra: “$f”")
     for (f in listOf("sai do modo desenvolvedor", "Desliga o modo dev.", "desativa o modo desenvolvedor", "volta ao normal",
-            "modo normal", "encerra o modo de desenvolvimento"))
+            "modo normal", "encerra o modo de desenvolvimento", "cancelar modo dev", "Cancela o modo desenvolvedor.",
+            "cancele o modo dev", "para o modo desenvolvedor", "finaliza o modo dev",
+            "desabilita o modo dev", "desabilitar modo desenvolvedor", "desative o modo dev", "desligue o modo dev", "saia do modo dev"))
         ok(DevMode.pedido(f) == DevMode.Pedido.SAIR, "sai: “$f”")
-    for (f in listOf("liga a luz da sala", "o que é o modo desenvolvedor do android", "modo noite", "desenvolvedor", ""))
+    for (f in listOf("liga a luz da sala", "o que é o modo desenvolvedor do android", "modo noite", "desenvolvedor", "",
+            "cancela o timer", "cancela", "para o alarme"))
         ok(DevMode.pedido(f) == null, "não é troca de modo: “$f”")
 
     val sem = DevMode.Ia()

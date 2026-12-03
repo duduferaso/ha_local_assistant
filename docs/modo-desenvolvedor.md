@@ -2,7 +2,7 @@
 
 "Hey Tony, modo desenvolvedor" troca o rosto do Home Control pelo de terminal (verde, de óculos, com código caindo ao fundo) e a personalidade pela de um colega programador. Os comandos da casa continuam valendo. O que a casa não resolve vai para uma IA, e dá para ditar issues.
 
-Para sair, diga "Hey Tony, sai do modo desenvolvedor" ou desligue em **Configurações → Sistema → Modo desenvolvedor**.
+Para entrar também vale "ativar modo dev" ou "habilita o modo dev". Para sair, diga "Hey Tony, sai do modo desenvolvedor" (ou "cancelar modo dev", "desativa o modo dev") ou desligue em **Configurações → Sistema → Modo desenvolvedor**.
 
 ## Perfis: um celular para a casa, outro para programar
 
